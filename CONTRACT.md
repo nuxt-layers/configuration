@@ -1,6 +1,6 @@
 # Configuration Host Contract
 
-What a host needs to compose Configuration 0.0.0 (contract version 1), and nothing else ([ADR-0012](https://github.com/nuxt-layers/architecture-rules/blob/master/docs/decisions/ADR-0012-trivial-composition.md#6-a-one-page-host-contract) §6). The [contract](docs/contracts.md) and the code stay the source: where this page disagrees with them, this page is the bug. Configuration does not meet ADR-0012 yet: it has no single call taking the shared shapes, no `examples/minimal-host`, and no default for its Identity and Authorisation ports, so today the host wires the layer's own adapters below itself.
+Configuration 0.0.0 (contract version 1). Compose using the public startup operation below. Identity, Authorisation and Authentication retain their own authority; Configuration consumes their public ports. Full ADR-0012 acceptance remains pending.
 
 ## Install
 
@@ -8,21 +8,22 @@ What a host needs to compose Configuration 0.0.0 (contract version 1), and nothi
 "@nuxt-layers/configuration": "github:nuxt-layers/configuration#master"
 ```
 
-`extends: ['@nuxt-layers/configuration']` in `nuxt.config.ts`; install with `--frozen-lockfile`. One Nitro plugin, beside the IAM suite's (members' functions and the layer's adapters are auto-imported):
+`extends: ['@nuxt-layers/configuration']` in `nuxt.config.ts`; install with `--frozen-lockfile`. One Nitro plugin, beside the IAM suite's (server functions and adapters are auto-imported):
 
 ```ts
-provideConfigurationDatabase({ dialect: 'postgres', pool, migrationPool, runtimeRole: 'configuration_runtime' })
-provideConfigurationCatalogue([demoEnabled]) // the host's own declarations, below
-provideConfigurationDeployment({ 'site.name': 'Example', 'demo.enabled': process.env.DEMO_ENABLED === 'true' })
-provideConfigurationSubjectResolver(configurationSubjectResolverFromAuthentication({ getAuthenticatedPrincipal }))
-provideConfigurationDirectory(configurationDirectoryFromIdentity(getIdentityDirectory()))
-provideConfigurationGovernance(configurationGovernanceFromIdentity(getIdentityAccessGovernance()))
-provideConfigurationAccessDecision(configurationAccessDecisionFromAuthorisation({ qualifies: authorisationQualifies, countQualifying: countAuthorisationQualifying }))
-provideConfigurationPlatformGroup(process.env.IDENTITY_PLATFORM_GROUP_ID!)
-await migrateConfigurationDatabase()
+await composeConfiguration({
+  database: { dialect: 'postgres', pool, migrationPool, runtimeRole },
+  catalogue: [demoEnabled],
+  deployment: { 'site.name': 'Example' },
+  subjectResolver: configurationSubjectResolverFromAuthentication({ getAuthenticatedPrincipal }),
+  directory: configurationDirectoryFromIdentity(getIdentityDirectory()),
+  governance: configurationGovernanceFromIdentity(getIdentityAccessGovernance()),
+  access: configurationAccessDecisionFromAuthorisation({ qualifies: authorisationQualifies, countQualifying: countAuthorisationQualifying }),
+  platformGroupId: process.env.IDENTITY_PLATFORM_GROUP_ID!,
+})
 ```
 
-Call `provideConfigurationCatalogue` before `provideConfigurationDeployment`: deployment values are parsed against the catalogue, and an undeclared key or invalid value throws at start-up.
+The host supplies separately scoped migration and runtime pools and the actual runtime role. Startup verifies their identities, runs migrations and probes the runtime read before registering the database. Failure rejects startup and clears composition; no ephemeral database is substituted. Optional inputs: `tenants`, `clock`, `retentionDays`, `catalogue`, `deployment`. Existing individual `provideConfiguration*` functions remain available for compatibility.
 
 ## Settings
 
@@ -165,7 +166,7 @@ Configuration works without Clock. A host without Configuration can provide the 
 
 | Need | Shared shape (ADR-0012 §2) | Today |
 |---|---|---|
-| Database | A `pg` pool; the layer owns its schema | `{ dialect: 'postgres', pool, schema?: 'configuration', migrationPool?, runtimeRole? }`. Without it only deployment values and defaults are served, and every change is `unavailable` |
+| Database | A `pg` pool; the layer owns its schema | `{ dialect: 'postgres', pool, schema?: 'configuration', migrationPool?, runtimeRole? }`. Without it database-dependent reads and changes are `unavailable`; no fallback store is used |
 | Caller | `resolveCaller(event)` | `provideConfigurationSubjectResolver({ resolve(event) })` → `{ identityId, kind: 'person' \| 'service', assurance: { level, phishingResistant, authenticatedAt } }` or `null`; the tenant comes from the host name, never the caller |
 | Access | `decide(caller, action, resource)` | Not offered yet. Four ports, filled by the adapters above: access decision (`allows`, `countQualifying`, `riskOf`), Identity's directory and access governance, and the platform group. `provideConfigurationTenants({ describeTenant })` is optional |
 | Mail | `send(...)` | None: Configuration sends no mail. Notify approvers from `configuration.change-requested` |
