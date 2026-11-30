@@ -29,6 +29,14 @@ export interface ConfigurationScopeView {
   closed: string | null
 }
 
+export interface ConfigurationHistoryEntry {
+  changeId: string
+  key: string
+  previous: unknown
+  next: unknown
+  appliedAt: string
+}
+
 export interface ConfigurationErrorBody {
   code: ConfigurationErrorCode
   reason?: string
@@ -53,6 +61,7 @@ function query(scope: ConfigurationAdminScope): Record<string, string> {
 export function useConfigurationAdministration() {
   const request = useRequestFetch()
   return {
+    history: (scope: ConfigurationAdminScope) => request<ConfigurationHistoryEntry[]>('/api/configuration/history', { query: { ...query(scope), limit: '100' } }),
     readScope: (scope: ConfigurationAdminScope) => request<ConfigurationScopeView>('/api/configuration/admin', { query: query(scope) }),
     requestChange(body: { target: Record<string, string>, set: Record<string, unknown>, expected: Record<string, string | null>, justification: { reasonCode: string, reference?: string } }) {
       return $fetch<ConfigurationChange>('/api/configuration/changes', { method: 'POST', body })

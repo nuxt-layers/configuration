@@ -28,12 +28,14 @@ const where = computed(() => {
 })
 
 const editing = ref(false)
+const reviewedDigest = ref<string | null>(null)
 const draft = ref<unknown>(undefined)
 const reasonCode = ref<string>('update')
 const reference = ref('')
 const notice = ref<string | null>(null)
 
 function edit() {
+  reviewedDigest.value = props.view.digests[key.value] ?? null
   draft.value = structuredClone(toRaw(props.view.values[key.value] ?? inForce.value))
   notice.value = null
   editing.value = true
@@ -46,14 +48,21 @@ function target(): Record<string, string> {
 }
 
 async function send(value: unknown) {
+  if (action.disabled.value || props.view.closed) return
   notice.value = null
   const change = await action.run(() => administration.requestChange({
     target: target(),
     set: { [key.value]: value },
-    expected: { [key.value]: props.view.digests[key.value] ?? null },
+    expected: { [key.value]: reviewedDigest.value },
     justification: { reasonCode: reasonCode.value, ...(reference.value.trim() ? { reference: reference.value.trim() } : {}) },
   }))
-  if (!change) return
+  if (!change) {
+    if (action.code.value === 'conflict') {
+      editing.value = false
+      emit('changed')
+    }
+    return
+  }
   const time = text('configuration.common.utc', { time: formatConfigurationTime(change.expiresAt ?? change.appliesAt) })
   notice.value = change.status === 'applied'
     ? text('configuration.admin.saved')

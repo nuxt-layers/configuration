@@ -48,10 +48,13 @@ async function withdraw(change: ConfigurationChange) {
     <p v-if="routes.settings">
       <NuxtLink :to="{ path: routes.settings, query: { ...scope } }" :class="configurationClasses.actionLink">{{ text('configuration.admin.view-settings') }}</NuxtLink>
     </p>
+    <p v-if="routes.history">
+      <NuxtLink :to="{ path: routes.history, query: { ...scope } }" :class="configurationClasses.actionLink">{{ text('configuration.history.title') }}</NuxtLink>
+    </p>
     <ConfigurationAlert v-if="failure" tone="error">{{ failure }}</ConfigurationAlert>
     <ConfigurationAlert v-if="action.error.value" tone="error">{{ action.error.value }}</ConfigurationAlert>
     <ConfigurationAlert v-if="notice" tone="success" :focus-on-mount="false">{{ notice }}</ConfigurationAlert>
-    <template v-if="view">
+    <template v-if="view && !failure">
       <p v-if="view.openChanges.length === 0" :class="configurationClasses.text">{{ text('configuration.admin.no-changes') }}</p>
       <ul :class="configurationClasses.list">
         <li v-for="change in view.openChanges" :key="change.changeId" :class="configurationClasses.listItem">

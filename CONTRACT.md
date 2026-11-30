@@ -205,6 +205,8 @@ How a change is decided: every change is a pending change, whatever its risk. Th
 
 ## Screens
 
+The optional history screen at `/configuration/history` uses the same scope selector and server-authorised history endpoint as the settings and changes screens. It lists the latest 100 applied setting changes, including the previous and applied values, UTC timestamp and change identifier. It does not perform rollback or reveal unauthorised scopes. The path is configurable via `configuration.pages.paths.history`.
+
 The presentation part is styled only with Theme Manager's vocabulary. Import `@nuxt-layers/theme-manager/presentation.css`, then `@nuxt-layers/configuration/tailwind.css`.
 
 | Page | Default path | Scope, from the query |
