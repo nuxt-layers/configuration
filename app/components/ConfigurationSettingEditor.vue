@@ -70,6 +70,12 @@ async function send(value: unknown) {
     return
   }
   const time = text('configuration.common.utc', { time: formatConfigurationTime(change.expiresAt ?? change.appliesAt) })
+  if (change.status === 'rejected') {
+    action.error.value = action.messageFor({ code: 'conflict', reason: change.reasonCode ?? 'setting-changed' })
+    editing.value = false
+    emit('changed')
+    return
+  }
   notice.value = change.status === 'applied'
     ? text('configuration.admin.saved')
     : change.route === 'published-delay'

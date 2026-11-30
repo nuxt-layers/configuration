@@ -238,6 +238,7 @@ export function createConfigurationService(deps: ServiceDependencies) {
     revision: string
     effectiveAt: string
     valid: boolean
+    raw: unknown
   }
 
   /** Values and revision metadata are read together in a single database statement. */
@@ -259,6 +260,7 @@ export function createConfigurationService(deps: ServiceDependencies) {
           revision: row.change_id as string,
           effectiveAt: (row.updated_at as Date).toISOString(),
           valid: parsed.success,
+          raw: row.value,
         })
         // Preserve the higher-precedence candidate even when invalid, so the selected
         // key fails closed instead of silently falling through to an inherited default.
@@ -941,7 +943,7 @@ export function createConfigurationService(deps: ServiceDependencies) {
       target: input.target,
       declarations,
       values: stored,
-      digests: Object.fromEntries(Object.entries(stored).map(([key, value]) => [key, valueDigest(value)!])),
+      digests: Object.fromEntries(Object.keys(stored).map(key => [key, valueDigest(ownEvidence.get(`${located.scope}:${located.scopeId}:${key}`)!.raw)!])),
       storedRevisions: Object.fromEntries(Object.keys(stored).map(key => [key, ownEvidence.get(`${located.scope}:${located.scopeId}:${key}`)!.revision])),
       inForce,
       openChanges: await Promise.all((rows as unknown as ChangeRow[]).map(async row => view(row, await loadApprovals({ query }, row.change_id)))),
