@@ -48,6 +48,8 @@ export interface ConfigurationEffectiveRevision {
 export interface ConfigurationAnswer {
   /** Server resolution evidence; the pure helper does not populate this. */
   revisions?: Record<string, ConfigurationEffectiveRevision>
+  /** Administration only: incompatible selected values are not effective. */
+  unavailableKeys?: string[]
   values: Record<string, unknown>
   provenance: Record<string, ConfigurationProvenance>
 }

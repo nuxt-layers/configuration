@@ -157,6 +157,42 @@ describe.skipIf(!hasDatabase)('Pending changes and approvals (PostgreSQL)', () =
     expect(await fail(request(alice, groupTarget(child), { 'demo.policy': 'refused selection' }))).toEqual({ code: 'validation-failed', reason: 'owner-constraint' })
   })
 
+  it('migrates an incompatible definition only through a new owner-validated approved change', async () => {
+    const declaration = defineConfigurationSetting({ key: 'demo.policy', owner: 'demo', version: 1, schema: z.string(), scopes: ['group'], visibility: 'members', sensitivity: 'organisational', risk: 'low', validate: async () => true })
+    hostSettings = [...HOST_SETTINGS, declaration]
+    world.grant(alice, GROUP, child)
+    world.grant(bob, GROUP, child)
+    const first = await request(alice, groupTarget(child), { 'demo.policy': 'old' })
+    hostSettings = [...HOST_SETTINGS, { ...declaration, version: 2 }]
+    expect(await fail(service.getConfiguration({ groupId: child, visibility: 'members' }))).toEqual({ code: 'unavailable', reason: 'definition-incompatible' })
+    expect(await fail(request(alice, groupTarget(child), { 'demo.policy': 'new' }))).toEqual({ code: 'conflict', reason: 'setting-changed' })
+    const migrated = await service.changes.request({ subject: at(alice), correlationId: correlation(), request: {
+      target: groupTarget(child), set: { 'demo.policy': 'new' }, expected: { 'demo.policy': valueDigest('old') },
+      transition: { kind: 'definition-migration', key: 'demo.policy', expectedRevision: first.changeId },
+      justification: { reasonCode: 'update' },
+    } })
+    expect(migrated.status).toBe('awaiting')
+    expect((await approve(bob, migrated)).status).toBe('applied')
+    expect((await service.getConfiguration({ groupId: child, visibility: 'members' }))!.revisions['demo.policy']?.definitionVersion).toBe(2)
+  })
+
+  it('rolls back a retained historical value as a new approved revision', async () => {
+    world.grant(alice, GROUP, child)
+    world.grant(bob, GROUP, child)
+    await request(alice, groupTarget(child), { 'site.tagline': 'first' })
+    const second = await request(alice, groupTarget(child), { 'site.tagline': 'second' })
+    const rollback = await service.changes.request({ subject: at(alice), correlationId: correlation(), request: {
+      target: groupTarget(child), set: { 'site.tagline': 'first' }, expected: { 'site.tagline': valueDigest('second') },
+      transition: { kind: 'rollback', key: 'site.tagline', expectedRevision: second.changeId, historyChangeId: second.changeId },
+      justification: { reasonCode: 'correction' },
+    } })
+    expect(rollback.status).toBe('awaiting')
+    expect((await approve(bob, rollback)).status).toBe('applied')
+    const answer = await service.getConfiguration({ groupId: child, visibility: 'public' })
+    expect(answer!.values['site.tagline']).toBe('first')
+    expect(answer!.revisions['site.tagline']?.revision).toBe(rollback.changeId)
+  })
+
   it('rejects activation if the approved definition evidence is altered', async () => {
     world.grant(alice, GROUP, child)
     world.grant(bob, GROUP, child)

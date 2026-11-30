@@ -48,6 +48,7 @@ export interface ConfigurationValidationContext {
   value: unknown
   definitionVersion: number
   phase: 'request' | 'activation' | 'deployment'
+  transition?: { kind: 'definition-migration' | 'rollback', previousDefinition: ConfigurationDefinition | null, previousValue: unknown }
 }
 
 export interface ConfigurationSettingDeclaration<Value = unknown> {

@@ -29,6 +29,9 @@ const where = computed(() => {
 
 const editing = ref(false)
 const reviewedDigest = ref<string | null>(null)
+const reviewedRevision = ref<string | null>(null)
+const migrationRequired = computed(() => setHere.value && props.view.inForce?.unavailableKeys?.includes(key.value))
+const reviewedMigration = ref(false)
 const draft = ref<unknown>(undefined)
 const reasonCode = ref<string>('update')
 const reference = ref('')
@@ -36,6 +39,8 @@ const notice = ref<string | null>(null)
 
 function edit() {
   reviewedDigest.value = props.view.digests[key.value] ?? null
+  reviewedRevision.value = props.view.storedRevisions?.[key.value] ?? null
+  reviewedMigration.value = !!migrationRequired.value
   draft.value = structuredClone(toRaw(props.view.values[key.value] ?? inForce.value))
   notice.value = null
   editing.value = true
@@ -54,6 +59,7 @@ async function send(value: unknown) {
     target: target(),
     set: { [key.value]: value },
     expected: { [key.value]: reviewedDigest.value },
+    ...(reviewedMigration.value ? { transition: { kind: 'definition-migration' as const, key: key.value, expectedRevision: reviewedRevision.value } } : {}),
     justification: { reasonCode: reasonCode.value, ...(reference.value.trim() ? { reference: reference.value.trim() } : {}) },
   }))
   if (!change) {
@@ -87,6 +93,7 @@ const clear = () => send(null)
         <span :class="configurationClasses.badge">{{ text(scope.scope === 'account' ? `configuration.admin.account-risk.${declaration.risk}` : `configuration.admin.risk.${declaration.risk}`) }}</span>
         <span v-if="pending" :class="configurationClasses.badge">{{ text('configuration.admin.pending') }}</span>
       </div>
+      <ConfigurationAlert v-if="migrationRequired" tone="error" :focus-on-mount="false">{{ text('configuration.admin.migration-required') }}</ConfigurationAlert>
       <p :class="configurationClasses.text">{{ summariseConfigurationValue(inForce) || text('configuration.admin.not-set') }}</p>
       <p :class="configurationClasses.muted">{{ where }}</p>
       <p v-if="view.inForce?.revisions?.[key]" :class="configurationClasses.muted">
@@ -98,7 +105,7 @@ const clear = () => send(null)
       <ConfigurationAlert v-if="notice" tone="success" :focus-on-mount="false">{{ notice }}</ConfigurationAlert>
 
       <div v-if="!editing && !view.closed" :class="configurationClasses.row">
-        <button type="button" :class="configurationClasses.secondaryButton" :aria-describedby="`${domId}-label`" :disabled="action.disabled.value" @click="edit">{{ text('configuration.common.edit') }}</button>
+        <button type="button" :class="configurationClasses.secondaryButton" :aria-describedby="`${domId}-label`" :disabled="action.disabled.value" @click="edit">{{ text(migrationRequired ? 'configuration.admin.migrate' : 'configuration.common.edit') }}</button>
       </div>
 
       <form v-if="editing" :class="configurationClasses.stack" novalidate @submit.prevent="save">

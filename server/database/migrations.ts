@@ -140,6 +140,13 @@ alter table {{schema}}."history" add column "previous_definition" jsonb,
   add column "next_definition" jsonb;
 `,
   },
+  {
+    id: '0006_governed_transitions',
+    sql: `
+alter table {{schema}}."change" add column "transition" jsonb;
+alter table {{schema}}."history" add column "transition" jsonb;
+`,
+  },
 ]
 
 const SCHEMA_PATTERN = /^[a-z_][a-z0-9_]{0,62}$/

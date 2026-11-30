@@ -71,6 +71,8 @@ export const CONFIGURATION_MESSAGES = {
   'configuration.admin.search-results': '{count} of {total} settings',
   'configuration.admin.no-matching-settings': 'No settings match your search.',
   'configuration.reason.owner-constraint': 'The setting owner refused this value.',
+  'configuration.admin.migration-required': 'The stored definition is incompatible. A governed migration is required before this value becomes effective.',
+  'configuration.admin.migrate': 'Propose definition migration',
   'configuration.admin.definition-version': 'Definition version: {version}',
   'configuration.admin.unknown-version': 'unknown',
   'configuration.admin.qualification.recorded': 'Recorded revision',

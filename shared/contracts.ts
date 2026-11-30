@@ -89,6 +89,7 @@ export type {
   ConfigurationChangeRoute,
   ConfigurationChangeStatus,
   ConfigurationChangeTarget,
+  ConfigurationTransition,
   ConfigurationSubject,
 } from './changes'
 export {
@@ -98,6 +99,7 @@ export {
   CHANGE_STATUSES,
   changeTargetSchema,
   configurationChangeRequestSchema,
+  configurationTransitionSchema,
   CRITICAL_FRESHNESS_MINUTES,
   decisionSchema,
   justificationSchema,
