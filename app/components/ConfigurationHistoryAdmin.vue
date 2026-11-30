@@ -37,9 +37,12 @@ async function rollback() {
   const snapshot = selected.value
   if (!snapshot || action.disabled.value || JSON.stringify(snapshot.scope) !== JSON.stringify(props.scope)) return
   const { entry, view, scope } = snapshot
-  const target: Record<string, string> = scope.scope === 'group' ? { scope: scope.scope, groupId: scope.groupId }
-    : scope.scope === 'tenant' ? { scope: scope.scope, tenantId: view.tenantId ?? '', governingGroupId: scope.governingGroupId }
-      : { scope: scope.scope }
+  const target: Record<string, string> = { scope: scope.scope }
+  if (scope.scope === 'group') target.groupId = scope.groupId
+  if (scope.scope === 'tenant') {
+    target.tenantId = view.tenantId ?? ''
+    target.governingGroupId = scope.governingGroupId
+  }
   const change = await action.run(() => administration.requestChange({
     target,
     set: { [entry.key]: entry.previous },
