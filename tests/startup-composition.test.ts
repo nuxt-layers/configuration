@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { composeConfiguration, type ConfigurationComposition } from '../server/utils/compose-configuration'
+import { CONFIGURATION_MIGRATIONS } from '../server/database/migrations'
 import { clearConfigurationComposition, useConfigurationDatabase } from '../server/utils/configuration-composition'
 
 const input = (): ConfigurationComposition => ({
   database: {
     dialect: 'postgres', runtimeRole: 'nl_configuration_runtime',
-    pool: { query: vi.fn(async () => ({ rows: [{ role: 'nl_configuration_runtime' }] })), connect: vi.fn() },
-    migrationPool: { query: vi.fn(async () => ({ rows: [{ role: 'nl_configuration_migration' }] })), connect: vi.fn(async () => ({
-      query: vi.fn(async () => ({ rows: [] })), release: vi.fn(),
-    })) },
+    pool: { query: vi.fn(async (sql: string) => ({
+      rows: sql.includes('pg_roles') ? [{ role: 'nl_configuration_runtime', restricted: true }]
+        : sql.includes('"migration"') ? CONFIGURATION_MIGRATIONS.map(({ id }) => ({ id })) : [],
+    })), connect: vi.fn() },
   },
   directory: { describeGroup: async () => null, describeActor: async () => null },
   governance: { describeGroup: async () => null, isOwner: async () => false, countOwners: async () => 0 },
@@ -19,29 +20,29 @@ const input = (): ConfigurationComposition => ({
 
 describe('Configuration startup composition', () => {
   afterEach(clearConfigurationComposition)
-  it('registers the runtime database only after migration and a runtime read', async () => {
+  it('registers the runtime database only after checking migrations and runtime reads', async () => {
     const options = input()
     await composeConfiguration(options)
     expect(useConfigurationDatabase().pool).toBe(options.database.pool)
-    expect(options.database.pool.query).toHaveBeenCalledWith('select "key" from "configuration"."value" limit 0')
+    expect(options.database.pool.query).toHaveBeenCalledWith('select 1 from "configuration"."value" limit 0')
+    expect(options.database.pool.connect).not.toHaveBeenCalled()
   })
-  it('refuses an incorrect runtime identity without migrating', async () => {
+  it('refuses an incorrect runtime identity', async () => {
     const options = input()
-    vi.mocked(options.database.pool.query).mockResolvedValue({ rows: [{ role: 'postgres' }] })
+    vi.mocked(options.database.pool.query).mockResolvedValue({ rows: [{ role: 'postgres', restricted: false }] })
     await expect(composeConfiguration(options)).rejects.toThrow(/runtime role mismatch/)
-    expect(options.database.migrationPool.connect).not.toHaveBeenCalled()
     expect(() => useConfigurationDatabase()).toThrow()
   })
-  it('fails closed when the migration connection fails', async () => {
+  it('fails closed when the database is offline', async () => {
     const options = input()
-    vi.mocked(options.database.migrationPool.connect).mockRejectedValue(new Error('offline'))
+    vi.mocked(options.database.pool.query).mockRejectedValue(new Error('offline'))
     await expect(composeConfiguration(options)).rejects.toThrow('offline')
     expect(() => useConfigurationDatabase()).toThrow()
   })
-  it('refuses using the same pool for migrations and runtime', async () => {
+  it('refuses missing migrations', async () => {
     const options = input()
-    options.database.migrationPool = options.database.pool
-    await expect(composeConfiguration(options)).rejects.toThrow(/separate/)
+    vi.mocked(options.database.pool.query).mockResolvedValueOnce({ rows: [{ role: 'nl_configuration_runtime', restricted: true }] }).mockResolvedValueOnce({ rows: [] })
+    await expect(composeConfiguration(options)).rejects.toThrow(/migrations/)
     expect(() => useConfigurationDatabase()).toThrow()
   })
 })

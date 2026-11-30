@@ -3,7 +3,7 @@ import type {
   ConfigurationDirectory, ConfigurationGovernance, ConfigurationSettingDeclaration,
   ConfigurationSubjectResolver, ConfigurationTenants,
 } from '../../shared/contracts'
-import { runConfigurationMigrations } from '../database/migrations'
+import { CONFIGURATION_MIGRATIONS, quoteSchema } from '../database/migrations'
 import {
   clearConfigurationComposition, provideConfigurationAccessDecision, provideConfigurationCatalogue,
   provideConfigurationClock, provideConfigurationDatabase, provideConfigurationDeployment,
@@ -12,7 +12,7 @@ import {
 } from './configuration-composition'
 
 export interface ConfigurationComposition {
-  database: ConfigurationDatabase & { migrationPool: ConfigurationDatabase['pool'], runtimeRole: string }
+  database: Omit<ConfigurationDatabase, 'migrationPool'> & { runtimeRole: string }
   directory: ConfigurationDirectory
   governance: ConfigurationGovernance
   access: ConfigurationAccessDecision
@@ -26,16 +26,16 @@ export interface ConfigurationComposition {
 }
 
 /** Startup-only composition. No operational database is registered until
- * migrations and the scoped runtime connection have been verified. */
+ * previously applied migrations and the scoped runtime connection have been verified. */
 export async function composeConfiguration(input: ConfigurationComposition): Promise<void> {
   clearConfigurationComposition()
   try {
     const database = input.database
     const schema = database.schema ?? 'configuration'
-    if (database.dialect !== 'postgres' || !database.migrationPool || !database.runtimeRole
-      || database.migrationPool === database.pool) {
-      throw new Error('Configuration requires separate migration and runtime connections.')
+    if (database.dialect !== 'postgres' || !database.runtimeRole || 'migrationPool' in database) {
+      throw new Error('Configuration requires a scoped runtime connection only.')
     }
+    const quoted = quoteSchema(schema)
     provideConfigurationCatalogue(input.catalogue ?? [])
     provideConfigurationDeployment(input.deployment ?? {})
     provideConfigurationDirectory(input.directory)
@@ -46,15 +46,21 @@ export async function composeConfiguration(input: ConfigurationComposition): Pro
     if (input.tenants) provideConfigurationTenants(input.tenants)
     if (input.clock) provideConfigurationClock(input.clock)
     if (input.retentionDays !== undefined) provideConfigurationRetention({ days: input.retentionDays })
-    const identity = await database.pool.query('select current_user as role') as { rows: { role: string }[] }
-    if (identity.rows[0]?.role !== database.runtimeRole) throw new Error('Configuration runtime role mismatch.')
-    const migrationIdentity = await database.migrationPool.query('select current_user as role') as { rows: { role: string }[] }
-    if (!migrationIdentity.rows[0]?.role || migrationIdentity.rows[0].role === database.runtimeRole) {
-      throw new Error('Configuration migration role must differ from runtime role.')
+    const identity = await database.pool.query(
+      'select rolname as role, not (rolsuper or rolcreatedb or rolcreaterole or rolreplication or rolbypassrls) as restricted from pg_roles where rolname = current_user',
+    ) as { rows: { role: string, restricted: boolean }[] }
+    if (identity.rows[0]?.role !== database.runtimeRole || identity.rows[0]?.restricted !== true) {
+      throw new Error('Configuration runtime role mismatch or excessive privilege.')
     }
-    await runConfigurationMigrations(database.migrationPool, schema, database.runtimeRole)
-    // A real read with the runtime connection, not merely a TCP probe.
-    await database.pool.query(`select "key" from "${schema}"."value" limit 0`)
+    const installed = await database.pool.query(`select "id" from ${quoted}."migration"`) as { rows: { id: string }[] }
+    const expected = CONFIGURATION_MIGRATIONS.map(migration => migration.id)
+    const ids = new Set(installed.rows.map(row => row.id))
+    if (ids.size !== expected.length || expected.some(id => !ids.has(id))) {
+      throw new Error('Configuration migrations are missing or incompatible.')
+    }
+    for (const table of ['value', 'change', 'approval', 'history', 'outbox', 'tenant', 'processed_event']) {
+      await database.pool.query(`select 1 from ${quoted}."${table}" limit 0`)
+    }
     provideConfigurationDatabase(database)
   }
   catch (error) {

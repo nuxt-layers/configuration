@@ -12,7 +12,7 @@ Configuration 0.0.0 (contract version 1). Compose using the public startup opera
 
 ```ts
 await composeConfiguration({
-  database: { dialect: 'postgres', pool, migrationPool, runtimeRole },
+  database: { dialect: 'postgres', pool, runtimeRole },
   catalogue: [demoEnabled],
   deployment: { 'site.name': 'Example' },
   subjectResolver: configurationSubjectResolverFromAuthentication({ getAuthenticatedPrincipal }),
@@ -23,7 +23,7 @@ await composeConfiguration({
 })
 ```
 
-The host supplies separately scoped migration and runtime pools and the actual runtime role. Startup verifies their identities, runs migrations and probes the runtime read before registering the database. Failure rejects startup and clears composition; no ephemeral database is substituted. Optional inputs: `tenants`, `clock`, `retentionDays`, `catalogue`, `deployment`. Existing individual `provideConfiguration*` functions remain available for compatibility.
+Before starting the host, an operator runs `runConfigurationMigrations(migrationPool, schema, runtimeRole)` from the public `@nuxt-layers/configuration/migrations` entry point using only the scoped migration credential. The host supplies only its scoped runtime pool and actual runtime role. Startup checks role identity and restrictive attributes, exact migration IDs and reads of required tables before registering the database. Failure rejects startup and clears composition; no ephemeral database is substituted. Optional inputs: `tenants`, `clock`, `retentionDays`, `catalogue`, `deployment`. Existing individual `provideConfiguration*` functions remain available for compatibility; do not use migration credentials in an operational host.
 
 ## Settings
 
@@ -166,7 +166,7 @@ Configuration works without Clock. A host without Configuration can provide the 
 
 | Need | Shared shape (ADR-0012 §2) | Today |
 |---|---|---|
-| Database | A `pg` pool; the layer owns its schema | `{ dialect: 'postgres', pool, schema?: 'configuration', migrationPool?, runtimeRole? }`. Without it database-dependent reads and changes are `unavailable`; no fallback store is used |
+| Database | A `pg` pool; the layer owns its schema | `{ dialect: 'postgres', pool, schema?: 'configuration', runtimeRole }` via `composeConfiguration` (legacy individual provider additionally accepts `migrationPool`). Without it database-dependent reads and changes are `unavailable`; no fallback store is used |
 | Caller | `resolveCaller(event)` | `provideConfigurationSubjectResolver({ resolve(event) })` → `{ identityId, kind: 'person' \| 'service', assurance: { level, phishingResistant, authenticatedAt } }` or `null`; the tenant comes from the host name, never the caller |
 | Access | `decide(caller, action, resource)` | Not offered yet. Four ports, filled by the adapters above: access decision (`allows`, `countQualifying`, `riskOf`), Identity's directory and access governance, and the platform group. `provideConfigurationTenants({ describeTenant })` is optional |
 | Mail | `send(...)` | None: Configuration sends no mail. Notify approvers from `configuration.change-requested` |

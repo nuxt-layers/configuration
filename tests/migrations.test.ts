@@ -42,6 +42,7 @@ describe.skipIf(!hasDatabase)('Migrations (PostgreSQL)', () => {
       await runtime.query(`insert into "configuration"."outbox" ("event", "created_at") values ('{}', now())`)
       await expect(runtime.query(`create table "configuration"."x" ("y" int)`)).rejects.toThrow(/permission denied/)
       await expect(runtime.query(`alter table "configuration"."value" add column "z" int`)).rejects.toThrow(/must be owner/)
+      expect((await runtime.query(`select "id" from "configuration"."migration"`)).rows).toHaveLength(4)
       await expect(runtime.query(`delete from "configuration"."migration"`)).rejects.toThrow(/permission denied/)
     }
     finally {

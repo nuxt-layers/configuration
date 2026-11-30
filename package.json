@@ -12,7 +12,8 @@
   "exports": {
     ".": "./nuxt.config.ts",
     "./contracts": "./shared/contracts.ts",
-    "./tailwind.css": "./tailwind.css"
+    "./tailwind.css": "./tailwind.css",
+    "./migrations": "./server/database/migrations.ts"
   },
   "files": [
     "server",
