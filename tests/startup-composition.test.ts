@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { composeConfiguration, type ConfigurationComposition } from '../server/utils/compose-configuration'
 import { CONFIGURATION_MIGRATIONS } from '../server/database/migrations'
@@ -26,6 +27,20 @@ describe('Configuration startup composition', () => {
     expect(useConfigurationDatabase().pool).toBe(options.database.pool)
     expect(options.database.pool.query).toHaveBeenCalledWith('select 1 from "configuration"."value" limit 0')
     expect(options.database.pool.connect).not.toHaveBeenCalled()
+  })
+  it('refuses undeclared authority and personal account scope in new compositions', async () => {
+    const options = input()
+    options.catalogue = [{ key: 'demo.setting', schema: z.string(), scopes: ['account'], visibility: 'members', sensitivity: 'organisational', risk: 'low' }]
+    await expect(composeConfiguration(options)).rejects.toThrow(/explicit owner/)
+    options.catalogue = [{ ...options.catalogue[0]!, owner: 'demo', version: 1, validate: async () => true }]
+    await expect(composeConfiguration(options)).rejects.toThrow(/non-personal/)
+    expect(() => useConfigurationDatabase()).toThrow()
+  })
+  it('refuses a deployment default rejected by its source owner', async () => {
+    const options = input()
+    options.catalogue = [{ key: 'demo.setting', schema: z.string(), scopes: ['platform'], visibility: 'members', sensitivity: 'organisational', risk: 'low', owner: 'demo', version: 1, default: 'x', validate: async () => false }]
+    await expect(composeConfiguration(options)).rejects.toThrow(/source-owner deployment/)
+    expect(() => useConfigurationDatabase()).toThrow()
   })
   it('refuses an incorrect runtime identity', async () => {
     const options = input()

@@ -74,6 +74,7 @@ export { CONFIGURATION_SETTINGS, SOCIAL_NETWORKS } from './catalogue'
 
 export type {
   ConfigurationAnswer,
+  ConfigurationEffectiveRevision,
   ConfigurationLayers,
   ConfigurationProvenance,
   ConfigurationScopeReference,

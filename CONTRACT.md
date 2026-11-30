@@ -54,7 +54,7 @@ The value in force is the first of: the deployment value when `locked`; the acco
 The layer's own keys live in the reserved `site`, `organisation`, `contact`, `social`, `legal` and `seo` namespaces. A host declares its own:
 
 ```ts
-const demoEnabled = defineConfigurationSetting({ key: 'demo.enabled', schema: z.boolean(), scopes: ['platform'], visibility: 'public', sensitivity: 'organisational', risk: 'low', default: false, locked: true })
+const demoEnabled = defineConfigurationSetting({ key: 'demo.enabled', owner: 'demo', version: 1, validate: async ({ value }) => typeof value === 'boolean', schema: z.boolean(), scopes: ['platform'], visibility: 'public', sensitivity: 'organisational', risk: 'low', default: false, locked: true })
 ```
 
 `scopes` any of the four; `visibility` `public`, `members` or `server` (an `account` setting is never `public`); `sensitivity` `organisational` or `possibly-personal`; `risk` `low` to `critical`; `inherits` `lineage` (default) or `none`. A `locked` setting is set only by `provideConfigurationDeployment`: no scope, page or import changes it at run time, and a change naming it is `validation-failed`. Use it for what the deployment, not an administrator, decides, such as `demo.enabled`. Never declare a secret, personal data or another member's policy.
@@ -72,7 +72,9 @@ const demoEnabled = defineConfigurationSetting({ key: 'demo.enabled', schema: z.
 | `clock.time-pattern` | `HH:mm:ss` | Bounded presentation-pattern string |
 | `clock.date-time-pattern` | `dd/MM/yyyy HH:mm:ss` | Bounded presentation-pattern string |
 
-**Complete host declaration example.** Put the following in the host's own TypeScript module (for example `shared/clock-preferences.ts`). The imports are public; `zod` must be available to the host. This example is equivalent to the optional repository example, not a Configuration API addition.
+**Legacy individual-provider example.** For new `composeConfiguration` use, register only platform/tenant/group defaults and supply explicit owner/version and the actual source-owner validator. Do not compose the legacy example unchanged.
+
+**Complete legacy host declaration example.** Put the following in the host's own TypeScript module (for example `shared/clock-preferences.ts`). The imports are public; `zod` must be available to the host. This example is equivalent to the optional repository example, not a Configuration API addition.
 
 ```ts
 import { z } from 'zod'
@@ -205,7 +207,7 @@ How a change is decided: every change is a pending change, whatever its risk. Th
 
 ## Definition evidence
 
-New host declarations passed to `composeConfiguration` require `owner`, positive integer `version`, and async `validate(context)`; account scopes additionally require `accountOperational: true` and organisational sensitivity. The owner validates deployment/default values, requests and activation. A refused activation is rejected; a failed provider leaves the operation unavailable. Approval digests bind a snapshot of the declaration. Applied values and history retain this evidence. Legacy pending requests must be proposed afresh; existing stored values retain null historical evidence. Changing semantic refinements requires the owner to increment the version. This does not yet implement automatic definition migration or change legacy individual-provider registration.
+New host declarations passed to `composeConfiguration` require `owner`, positive integer `version`, and async `validate(context)`; account scopes additionally require `accountOperational: true` and organisational sensitivity. The owner validates deployment/default values, requests and activation. A refused activation is rejected; a failed provider leaves the operation unavailable. Approval digests bind a snapshot of the declaration. Applied values and history retain this evidence. Server effective answers include per-key `revisions` with recorded change ID, effective time, definition owner/version and qualification. Legacy stored values are explicitly unverified, deployment/default values have no invented persisted revision, and a selected incompatible definition produces `unavailable` rather than fallback. The history endpoint includes the prior and next definition evidence. Legacy pending requests must be proposed afresh; existing stored values retain null historical evidence. Changing semantic refinements requires the owner to increment the version. This does not yet implement automatic definition migration or change legacy individual-provider registration.
 
 ## Screens
 

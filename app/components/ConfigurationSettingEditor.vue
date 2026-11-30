@@ -89,6 +89,10 @@ const clear = () => send(null)
       </div>
       <p :class="configurationClasses.text">{{ summariseConfigurationValue(inForce) || text('configuration.admin.not-set') }}</p>
       <p :class="configurationClasses.muted">{{ where }}</p>
+      <p v-if="view.inForce?.revisions?.[key]" :class="configurationClasses.muted">
+        {{ text('configuration.admin.definition-version', { version: view.inForce.revisions[key]?.definitionVersion ?? text('configuration.admin.unknown-version') }) }}
+        · {{ text(`configuration.admin.qualification.${view.inForce.revisions[key]?.qualification}`) }}
+      </p>
 
       <ConfigurationAlert v-if="action.error.value" tone="error">{{ action.error.value }}</ConfigurationAlert>
       <ConfigurationAlert v-if="notice" tone="success" :focus-on-mount="false">{{ notice }}</ConfigurationAlert>

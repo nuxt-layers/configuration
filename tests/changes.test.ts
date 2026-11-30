@@ -133,6 +133,10 @@ describe.skipIf(!hasDatabase)('Pending changes and approvals (PostgreSQL)', () =
     expect(value.definition).toMatchObject({ owner: 'configuration', version: 1 })
     expect(history.previous_definition).toBeNull()
     expect(history.next_definition).toEqual(value.definition)
+    const answer = await service.getConfiguration({ groupId: child, visibility: 'public' })
+    expect(answer!.revisions['site.tagline']).toEqual({ definitionOwner: 'configuration', definitionVersion: 1, revision: change.changeId, effectiveAt: time.toISOString(), qualification: 'recorded' })
+    await pool.query('update "configuration"."value" set definition = $1::jsonb where change_id = $2', ['{}', change.changeId])
+    expect(await fail(service.getConfiguration({ groupId: child, visibility: 'public' }))).toEqual({ code: 'unavailable', reason: 'definition-incompatible' })
   })
 
   it('rejects activation if the approved definition evidence is altered', async () => {

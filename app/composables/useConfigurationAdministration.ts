@@ -10,6 +10,8 @@ export type ConfigurationAdminScope =
 
 export interface ConfigurationDeclarationView {
   key: string
+  owner?: string
+  version?: number
   risk: ConfigurationRisk
   visibility: ConfigurationVisibility
   sensitivity: 'organisational' | 'possibly-personal'

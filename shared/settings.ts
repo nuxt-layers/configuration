@@ -93,7 +93,7 @@ export type ConfigurationCatalogue = ReadonlyMap<string, ConfigurationSettingDec
 /** Serializable evidence. Owners must bump versions for changes to custom refinements. */
 export function configurationDefinition(declaration: ConfigurationSettingDeclaration): ConfigurationDefinition {
   return {
-    owner: declaration.owner ?? 'configuration',
+    owner: declaration.owner ?? ((RESERVED_NAMESPACES as readonly string[]).includes(declaration.key.split('.')[0]!) ? 'configuration' : 'unassigned'),
     version: declaration.version ?? 1,
     schema: z.toJSONSchema(declaration.schema, { io: 'input', unrepresentable: 'any' }),
     scopes: [...declaration.scopes],
