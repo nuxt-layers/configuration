@@ -151,7 +151,7 @@ export function originRejected(event: H3Event): boolean {
   try {
     const sent = origin ? new URL(origin) : referer ? new URL(referer) : null
     if (!sent || (sent.protocol !== 'https:' && sent.protocol !== 'http:')) return true
-    return sent.host.toLowerCase().replace(/:\d+$/, '') !== hostOf(event)
+    return sent.origin !== getRequestURL(event, { xForwardedHost: trustForwardedHost, xForwardedProto: trustForwardedHost }).origin
   }
   catch {
     return true
