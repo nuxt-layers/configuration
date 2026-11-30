@@ -853,14 +853,27 @@ export function createConfigurationService(deps: ServiceDependencies) {
     const located = await locate(input.target, subject.identityId)
     confine(located.tenantId, input.tenantId)
     await requireViewer(located, subject)
-    const stored = (await storedValues({ query }, [{ scope: located.scope, scopeId: located.scopeId }])).get(`${located.scope}:${located.scopeId}`)!
+    const ownEvidence = new Map<string, StoredEvidence>()
+    const stored = (await storedValues({ query }, [{ scope: located.scope, scopeId: located.scopeId }], false, ownEvidence)).get(`${located.scope}:${located.scopeId}`)!
     const declarations = describeDeclarations(located.scope)
     const where = located.scope === 'platform' ? {} : located.scope === 'tenant' ? { tenantId: located.scopeId } : located.scope === 'group' ? { groupId: located.scopeId } : { accountId: located.scopeId }
-    const inForce = await getConfiguration({ ...where, keys: declarations.map(declaration => declaration.key), visibility: 'server' }) ?? { values: {}, provenance: {}, revisions: {} }
+    const inForce = await getConfiguration({ ...where, keys: declarations.map(declaration => declaration.key), visibility: 'members' }) ?? { values: {}, provenance: {}, revisions: {} }
     for (const [key, value] of Object.entries(stored)) {
       if (Object.hasOwn(inForce.values, key)) continue
+      // Server-only values at this exact authorised scope are readable here;
+      // never elevate visibility of inherited platform/tenant/group values.
+      const recorded = ownEvidence.get(`${located.scope}:${located.scopeId}:${key}`)!
+      const definition = configurationDefinition(deps.catalogue().get(key)!)
+      if (!recorded.valid || (recorded.definition && canonicalJson(recorded.definition) !== canonicalJson(definition))
+        || (!recorded.definition && definition.version !== 1)) throw new ConfigurationFailure('unavailable', 'definition-incompatible')
+      const legacy = !recorded.definition || recorded.definition.owner === 'unassigned'
       inForce.values[key] = value
       inForce.provenance[key] = provenanceAt(located)
+      inForce.revisions[key] = {
+        definitionOwner: legacy ? null : definition.owner, definitionVersion: legacy ? null : definition.version,
+        revision: recorded.revision, effectiveAt: recorded.effectiveAt,
+        qualification: legacy ? 'legacy-unverified' : 'recorded',
+      }
     }
     const { rows } = await query(`select * from ${s}."change" where "scope" = $1 and "scope_id" = $2 and "status" in ('awaiting', 'delayed') order by "requested_at"`, [located.scope, located.scopeId])
     return {

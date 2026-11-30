@@ -1,4 +1,4 @@
-import type { ConfigurationAnswer, ConfigurationChange, ConfigurationErrorCode, ConfigurationRisk, ConfigurationVisibility } from '../../shared/contracts'
+import type { ConfigurationAnswer, ConfigurationDefinition, ConfigurationChange, ConfigurationErrorCode, ConfigurationRisk, ConfigurationVisibility } from '../../shared/contracts'
 import { CONFIGURATION_ERROR_CODES } from '../../shared/contracts'
 
 /** A scope as the administration pages name it, from the route's query. */
@@ -37,6 +37,8 @@ export interface ConfigurationHistoryEntry {
   previous: unknown
   next: unknown
   appliedAt: string
+  previousDefinition?: ConfigurationDefinition | null
+  nextDefinition?: ConfigurationDefinition | null
 }
 
 export interface ConfigurationErrorBody {

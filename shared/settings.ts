@@ -36,6 +36,7 @@ export interface ConfigurationDefinition {
   risk: ConfigurationRisk
   inherits: 'lineage' | 'none'
   locked: boolean
+  accountOperational: boolean
   default?: unknown
 }
 
@@ -102,6 +103,7 @@ export function configurationDefinition(declaration: ConfigurationSettingDeclara
     risk: declaration.risk,
     inherits: declaration.inherits ?? 'lineage',
     locked: declaration.locked ?? false,
+    accountOperational: declaration.accountOperational ?? false,
     ...(declaration.default === undefined ? {} : { default: declaration.default }),
   }
 }

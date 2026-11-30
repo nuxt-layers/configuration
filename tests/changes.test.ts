@@ -28,6 +28,7 @@ describe.skipIf(!hasDatabase)('Pending changes and approvals (PostgreSQL)', () =
   let world: World
   let time: Date
   let service: ReturnType<typeof createConfigurationService>
+  let hostSettings = HOST_SETTINGS
   let platformGroup: string
   let tenantId: string
   let root: string
@@ -87,6 +88,7 @@ describe.skipIf(!hasDatabase)('Pending changes and approvals (PostgreSQL)', () =
   beforeEach(async () => {
     await pool.query('truncate "configuration"."value", "configuration"."change", "configuration"."approval", "configuration"."history", "configuration"."outbox"')
     world = new World()
+    hostSettings = HOST_SETTINGS
     time = new Date('2026-10-20T12:00:00Z')
     tenantId = world.tenant()
     root = world.group(tenantId)
@@ -98,7 +100,7 @@ describe.skipIf(!hasDatabase)('Pending changes and approvals (PostgreSQL)', () =
     service = createConfigurationService({
       pool,
       schema: 'configuration',
-      catalogue: () => buildConfigurationCatalogue(CONFIGURATION_SETTINGS, HOST_SETTINGS),
+      catalogue: () => buildConfigurationCatalogue(CONFIGURATION_SETTINGS, hostSettings),
       deployment: () => ({}),
       directory: () => world.directory,
       tenants: () => world.tenantPort,
@@ -137,6 +139,22 @@ describe.skipIf(!hasDatabase)('Pending changes and approvals (PostgreSQL)', () =
     expect(answer!.revisions['site.tagline']).toEqual({ definitionOwner: 'configuration', definitionVersion: 1, revision: change.changeId, effectiveAt: time.toISOString(), qualification: 'recorded' })
     await pool.query('update "configuration"."value" set definition = $1::jsonb where change_id = $2', ['{}', change.changeId])
     expect(await fail(service.getConfiguration({ groupId: child, visibility: 'public' }))).toEqual({ code: 'unavailable', reason: 'definition-incompatible' })
+  })
+
+  it('revalidates a source-owner constraint at activation', async () => {
+    let allowed = true
+    hostSettings = [...HOST_SETTINGS, defineConfigurationSetting({
+      key: 'demo.policy', owner: 'demo', version: 1, schema: z.string(), scopes: ['group'],
+      visibility: 'members', sensitivity: 'organisational', risk: 'high', validate: async () => allowed,
+    })]
+    world.grant(alice, GROUP, child)
+    world.grant(bob, GROUP, child)
+    const change = await request(alice, groupTarget(child), { 'demo.policy': 'approved selection' })
+    expect(change.status).toBe('awaiting')
+    allowed = false
+    expect(await approve(bob, change)).toMatchObject({ status: 'rejected', reasonCode: 'setting-changed' })
+    expect((await service.getConfiguration({ groupId: child, visibility: 'members' }))!.values).not.toHaveProperty('demo.policy')
+    expect(await fail(request(alice, groupTarget(child), { 'demo.policy': 'refused selection' }))).toEqual({ code: 'validation-failed', reason: 'owner-constraint' })
   })
 
   it('rejects activation if the approved definition evidence is altered', async () => {

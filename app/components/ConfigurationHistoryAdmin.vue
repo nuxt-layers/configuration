@@ -36,6 +36,8 @@ const labelOf = (key: string) => hasConfigurationMessage(`configuration.setting.
               <dd :class="configurationClasses.definition">{{ summariseConfigurationValue(entry.previous) || text('configuration.admin.not-set') }}</dd>
               <dt :class="configurationClasses.term">{{ text('configuration.history.applied') }}</dt>
               <dd :class="configurationClasses.definition">{{ summariseConfigurationValue(entry.next) || text('configuration.admin.not-set') }}</dd>
+              <dt :class="configurationClasses.term">{{ text('configuration.history.definition') }}</dt>
+              <dd :class="configurationClasses.definition">{{ entry.nextDefinition ? text('configuration.history.definition-owner-version', { owner: entry.nextDefinition.owner, version: entry.nextDefinition.version }) : text('configuration.admin.unknown-version') }}</dd>
               <dt :class="configurationClasses.term">{{ text('configuration.history.change-id') }}</dt>
               <dd :class="configurationClasses.definition">{{ entry.changeId }}</dd>
             </dl>

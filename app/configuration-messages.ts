@@ -77,6 +77,8 @@ export const CONFIGURATION_MESSAGES = {
   'configuration.admin.qualification.legacy-unverified': 'Legacy definition unverified',
   'configuration.admin.qualification.default': 'Declared default',
   'configuration.admin.qualification.deployment': 'Deployment value',
+  'configuration.history.definition': 'Applied definition',
+  'configuration.history.definition-owner-version': '{owner}, version {version}',
   'configuration.history.title': 'Applied change history',
   'configuration.history.refresh': 'Refresh history',
   'configuration.history.limit': 'Up to 100 most recent applied setting changes.',
