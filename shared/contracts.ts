@@ -46,6 +46,8 @@ export {
 
 export type {
   ConfigurationCatalogue,
+  ConfigurationDefinition,
+  ConfigurationValidationContext,
   ConfigurationRisk,
   ConfigurationScopeKind,
   ConfigurationSensitivity,
@@ -54,6 +56,8 @@ export type {
 } from './settings'
 export {
   buildConfigurationCatalogue,
+  configurationDefinition,
+  validateConfigurationDeclarations,
   CONFIGURATION_RISKS,
   CONFIGURATION_SCOPES,
   CONFIGURATION_SENSITIVITIES,

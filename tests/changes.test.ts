@@ -125,6 +125,24 @@ describe.skipIf(!hasDatabase)('Pending changes and approvals (PostgreSQL)', () =
     expect((await events()).map(event => event.type)).toEqual(['configuration.change-requested', 'configuration.change-decided', 'configuration.changed'])
   })
 
+  it('records immutable definition evidence with applied values and history', async () => {
+    world.grant(alice, GROUP, child)
+    const change = await request(alice, groupTarget(child), { 'site.tagline': 'Version evidence' })
+    const { rows: [value] } = await pool.query('select definition from "configuration"."value" where change_id = $1', [change.changeId])
+    const { rows: [history] } = await pool.query('select previous_definition, next_definition from "configuration"."history" where change_id = $1', [change.changeId])
+    expect(value.definition).toMatchObject({ owner: 'configuration', version: 1 })
+    expect(history.previous_definition).toBeNull()
+    expect(history.next_definition).toEqual(value.definition)
+  })
+
+  it('rejects activation if the approved definition evidence is altered', async () => {
+    world.grant(alice, GROUP, child)
+    world.grant(bob, GROUP, child)
+    const change = await request(alice, groupTarget(child), { 'organisation.legal-name': 'Example Ltd' })
+    await pool.query('update "configuration"."change" set definitions = $1::jsonb where change_id = $2', ['{}', change.changeId])
+    expect(await fail(approve(bob, change))).toEqual({ code: 'conflict', reason: 'change-differs' })
+  })
+
   it('needs a second person for a high change, bound to the digest they were shown', async () => {
     world.grant(alice, GROUP, child)
     world.grant(bob, GROUP, child)

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { correlationIdSchema, digestSchema, identifierSchema, instantSchema, reasonCodeSchema } from './identifiers'
-import type { ConfigurationRisk } from './settings'
+import type { ConfigurationDefinition, ConfigurationRisk } from './settings'
 import { settingKeySchema } from './settings'
 import { safeTextSchema } from './values'
 
@@ -105,6 +105,8 @@ export function canonicalJson(value: unknown): string {
 /** A pending change as answered to those who may see it. Values only for those who may decide or read the scope. */
 export interface ConfigurationChange {
   changeId: string
+  /** Null denotes a pre-versioning request. */
+  definitions?: Record<string, ConfigurationDefinition> | null
   target: ConfigurationChangeTarget
   governingGroupId: string
   tenantId: string | null

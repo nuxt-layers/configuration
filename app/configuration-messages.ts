@@ -70,6 +70,7 @@ export const CONFIGURATION_MESSAGES = {
   'configuration.admin.search': 'Search settings',
   'configuration.admin.search-results': '{count} of {total} settings',
   'configuration.admin.no-matching-settings': 'No settings match your search.',
+  'configuration.reason.owner-constraint': 'The setting owner refused this value.',
   'configuration.history.title': 'Applied change history',
   'configuration.history.refresh': 'Refresh history',
   'configuration.history.limit': 'Up to 100 most recent applied setting changes.',

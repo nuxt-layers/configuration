@@ -3,6 +3,7 @@ import type {
   ConfigurationDirectory, ConfigurationGovernance, ConfigurationSettingDeclaration,
   ConfigurationSubjectResolver, ConfigurationTenants,
 } from '../../shared/contracts'
+import { validateConfigurationDeclarations } from '../../shared/contracts'
 import { CONFIGURATION_MIGRATIONS, quoteSchema } from '../database/migrations'
 import {
   clearConfigurationComposition, provideConfigurationAccessDecision, provideConfigurationCatalogue,
@@ -36,8 +37,16 @@ export async function composeConfiguration(input: ConfigurationComposition): Pro
       throw new Error('Configuration requires a scoped runtime connection only.')
     }
     const quoted = quoteSchema(schema)
+    validateConfigurationDeclarations(input.catalogue ?? [])
     provideConfigurationCatalogue(input.catalogue ?? [])
     provideConfigurationDeployment(input.deployment ?? {})
+    for (const declaration of input.catalogue ?? []) {
+      const value = Object.hasOwn(input.deployment ?? {}, declaration.key) ? input.deployment![declaration.key] : declaration.default
+      if (value !== undefined && await declaration.validate!({
+        scope: 'deployment', scopeId: null, tenantId: null, key: declaration.key,
+        value: declaration.schema.parse(value), definitionVersion: declaration.version!, phase: 'deployment',
+      }) !== true) throw new Error('Configuration source-owner deployment constraint refused.')
+    }
     provideConfigurationDirectory(input.directory)
     provideConfigurationGovernance(input.governance)
     provideConfigurationAccessDecision(input.access)

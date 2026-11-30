@@ -130,6 +130,16 @@ alter table {{schema}}."change" drop constraint "change_scope_check",
   add constraint "change_account_check" check ("scope" <> 'account' or ("tenant_id" is null and "scope_id" = "requester_id" and "route" = 'none'));
 `,
   },
+  {
+    id: '0005_definition_evidence',
+    sql: `
+-- Legacy rows retain null: historical definitions must never be invented.
+alter table {{schema}}."change" add column "definitions" jsonb;
+alter table {{schema}}."value" add column "definition" jsonb;
+alter table {{schema}}."history" add column "previous_definition" jsonb,
+  add column "next_definition" jsonb;
+`,
+  },
 ]
 
 const SCHEMA_PATTERN = /^[a-z_][a-z0-9_]{0,62}$/

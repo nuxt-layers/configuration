@@ -203,6 +203,10 @@ Add `CONFIGURATION_PERMISSIONS` to Authorisation's catalogue, register their res
 
 How a change is decided: every change is a pending change, whatever its risk. The requester must hold the scope's permission now (`strong`); its risk is the highest of each key's risk, the permission's risk and, at `platform`, `high`; the requester steps up to it (`high` aal2; `critical` aal2, phishing resistant, within 15 minutes). `low` and `medium` apply at once. `high` and `critical` need one approver who holds the same permission, else an owner of the parent or root group, else a published delay (72 or 168 hours). An approval is bound to the change's digest; every rule is checked again on applying.
 
+## Definition evidence
+
+New host declarations passed to `composeConfiguration` require `owner`, positive integer `version`, and async `validate(context)`; account scopes additionally require `accountOperational: true` and organisational sensitivity. The owner validates deployment/default values, requests and activation. A refused activation is rejected; a failed provider leaves the operation unavailable. Approval digests bind a snapshot of the declaration. Applied values and history retain this evidence. Legacy pending requests must be proposed afresh; existing stored values retain null historical evidence. Changing semantic refinements requires the owner to increment the version. This does not yet implement automatic definition migration or change legacy individual-provider registration.
+
 ## Screens
 
 The optional history screen at `/configuration/history` uses the same scope selector and server-authorised history endpoint as the settings and changes screens. It lists the latest 100 applied setting changes, including the previous and applied values, UTC timestamp and change identifier. It does not perform rollback or reveal unauthorised scopes. The path is configurable via `configuration.pages.paths.history`.

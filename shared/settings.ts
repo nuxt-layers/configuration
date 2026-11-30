@@ -26,7 +26,36 @@ export const settingKeySchema = z.string().regex(SETTING_KEY_PATTERN, 'not-a-set
 /** The layer's own namespaces; hosts and other layers declare their own. */
 export const RESERVED_NAMESPACES = ['site', 'organisation', 'contact', 'social', 'legal', 'seo'] as const
 
+export interface ConfigurationDefinition {
+  owner: string
+  version: number
+  schema: Record<string, unknown>
+  scopes: readonly ConfigurationScopeKind[]
+  visibility: ConfigurationVisibility
+  sensitivity: ConfigurationSensitivity
+  risk: ConfigurationRisk
+  inherits: 'lineage' | 'none'
+  locked: boolean
+  default?: unknown
+}
+
+export interface ConfigurationValidationContext {
+  scope: ConfigurationScopeKind | 'deployment'
+  scopeId: string | null
+  tenantId: string | null
+  key: string
+  value: unknown
+  definitionVersion: number
+  phase: 'request' | 'activation' | 'deployment'
+}
+
 export interface ConfigurationSettingDeclaration<Value = unknown> {
+  /** Explicit source authority and semantic version for new host compositions. */
+  owner?: string
+  version?: number
+  accountOperational?: boolean
+  /** Owner-supplied constraint: false refuses; rejection is unavailable. */
+  validate?: (context: ConfigurationValidationContext) => Promise<boolean>
   key: string
   schema: z.ZodType<Value>
   scopes: readonly ConfigurationScopeKind[]
@@ -61,10 +90,42 @@ export type ConfigurationCatalogue = ReadonlyMap<string, ConfigurationSettingDec
  * host declaring in a reserved namespace, a duplicate, no scopes, or a
  * default its own schema refuses.
  */
+/** Serializable evidence. Owners must bump versions for changes to custom refinements. */
+export function configurationDefinition(declaration: ConfigurationSettingDeclaration): ConfigurationDefinition {
+  return {
+    owner: declaration.owner ?? 'configuration',
+    version: declaration.version ?? 1,
+    schema: z.toJSONSchema(declaration.schema, { io: 'input', unrepresentable: 'any' }),
+    scopes: [...declaration.scopes],
+    visibility: declaration.visibility,
+    sensitivity: declaration.sensitivity,
+    risk: declaration.risk,
+    inherits: declaration.inherits ?? 'lineage',
+    locked: declaration.locked ?? false,
+    ...(declaration.default === undefined ? {} : { default: declaration.default }),
+  }
+}
+
+export function validateConfigurationDeclarations(declarations: readonly ConfigurationSettingDeclaration[]): void {
+  for (const declaration of declarations) {
+    if (!declaration.owner || !/^[a-z][a-z0-9-]{0,62}$/.test(declaration.owner)
+      || !Number.isSafeInteger(declaration.version) || declaration.version! < 1) {
+      throw new TypeError(`Setting '${declaration.key}' requires explicit owner and positive definition version.`)
+    }
+    if (typeof declaration.validate !== 'function') throw new TypeError(`Setting '${declaration.key}' requires a source-owner validator.`)
+    if (declaration.scopes.includes('account') && (declaration.accountOperational !== true || declaration.sensitivity !== 'organisational')) {
+      throw new TypeError(`Setting '${declaration.key}' is not explicitly non-personal account-operational configuration.`)
+    }
+  }
+}
+
 export function buildConfigurationCatalogue(own: readonly ConfigurationSettingDeclaration[], added: readonly ConfigurationSettingDeclaration[] = []): ConfigurationCatalogue {
   const catalogue = new Map<string, ConfigurationSettingDeclaration>()
   const check = (declaration: ConfigurationSettingDeclaration, reservedAllowed: boolean) => {
     const { key } = declaration
+    if (declaration.owner !== undefined && !/^[a-z][a-z0-9-]{0,62}$/.test(declaration.owner)) throw new TypeError('Invalid setting owner.')
+    if (declaration.version !== undefined && (!Number.isSafeInteger(declaration.version) || declaration.version < 1)) throw new TypeError('Invalid definition version.')
+    if (declaration.validate !== undefined && typeof declaration.validate !== 'function') throw new TypeError('Invalid source-owner validator.')
     if (!SETTING_KEY_PATTERN.test(key)) throw new TypeError(`Setting key '${key}' is not namespace.name.`)
     const namespace = key.split('.')[0]!
     if (!reservedAllowed && (RESERVED_NAMESPACES as readonly string[]).includes(namespace)) throw new TypeError(`Setting '${key}' uses the layer's reserved namespace '${namespace}'.`)
@@ -76,7 +137,7 @@ export function buildConfigurationCatalogue(own: readonly ConfigurationSettingDe
     if (!CONFIGURATION_RISKS.includes(declaration.risk)) throw new TypeError(`Setting '${key}' has an invalid risk.`)
     if (!CONFIGURATION_SENSITIVITIES.includes(declaration.sensitivity)) throw new TypeError(`Setting '${key}' has an invalid sensitivity.`)
     if (declaration.default !== undefined && !declaration.schema.safeParse(declaration.default).success) throw new TypeError(`Setting '${key}' has a default its schema refuses.`)
-    catalogue.set(key, Object.freeze({ inherits: 'lineage', locked: false, ...declaration }))
+    catalogue.set(key, Object.freeze({ inherits: 'lineage', locked: false, ...declaration, scopes: Object.freeze([...declaration.scopes]) }))
   }
   for (const declaration of own) check(declaration, true)
   for (const declaration of added) check(declaration, false)
