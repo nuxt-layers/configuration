@@ -14,7 +14,7 @@
 
 // The focus indicator is the surrounding card's own edge in its active state,
 // so it is judged against the surface it sits on (WCAG 1.4.11).
-const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-edge-base-active'
+const focus = 'focus-visible:outline-focus focus-visible:outline-offset-focus focus-visible:outline-edge-base-active'
 
 // Links are link-role surfaces: link pen on link fill, underlined.
 const linkSurface = 'rounded-sm bg-fill-link-default px-1 text-pen-link-default underline hover:bg-fill-link-hover hover:text-pen-link-hover active:bg-fill-link-active active:text-pen-link-active'
