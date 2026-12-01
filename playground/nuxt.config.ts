@@ -20,6 +20,8 @@ export default defineNuxtConfig({
       },
     }],
   },
+  // This Node-only test host supports BigInt; do not transpile its server to ES2019.
+  nitro: { esbuild: { options: { target: 'es2022' } } },
   css: ['~/assets/css/main.css'],
   compatibilityDate: '2026-06-30',
 })
