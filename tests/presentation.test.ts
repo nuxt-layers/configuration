@@ -74,6 +74,16 @@ describe('semantic presentation', () => {
     }
   })
 
+  it('uses the Theme Manager focus-ring width and offset rather than fixed pixel widths', () => {
+    const controls = Object.values(configurationClasses).filter(classes => classes.includes('focus-visible:'))
+    expect(controls.length).toBeGreaterThan(0)
+    for (const classes of controls) {
+      expect(classes).toContain('focus-visible:outline-focus')
+      expect(classes).toContain('focus-visible:outline-offset-focus')
+      expect(classes).not.toMatch(/focus-visible:outline(?:-offset)?-\d+/)
+    }
+  })
+
   it('never reaches into Theme Manager private variables', () => {
     const files = [
       'tailwind.css',
