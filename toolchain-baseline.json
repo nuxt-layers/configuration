@@ -1,7 +1,25 @@
 {
   "schemaVersion": 1,
   "repository": "nuxt-layers-test/application-test-template",
-  "revision": "f16390b00420455683aa1a27c0f53a18d8b28182",
+  "revision": "b74ddc15a36fea6aa767e8191886bee771d318db",
   "path": "toolchain.json",
-  "profile": "nuxt-layer-development"
+  "profile": "nuxt-layer-development",
+  "node": "26.14.0",
+  "corepack": "0.36.0",
+  "pnpm": "12.25.1",
+  "dependencies": {
+    "nuxt": "4.7.1",
+    "vue": "3.5.46",
+    "vue-router": "5.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "6.0.3",
+    "vue-tsc": "3.3.14",
+    "@playwright/test": "1.65.1"
+  },
+  "frameworkManaged": {
+    "nitropack": "2.14.0",
+    "vite": "8.4.0"
+  }
 }
