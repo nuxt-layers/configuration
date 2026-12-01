@@ -12,6 +12,7 @@ import { createResolver, defineNuxtModule, extendPages } from 'nuxt/kit'
 export interface ConfigurationPagePaths {
   settings: string
   changes: string
+  history: string
 }
 
 export interface ConfigurationModuleOptions {
@@ -23,12 +24,13 @@ export interface ConfigurationModuleOptions {
 const PAGES: { key: keyof ConfigurationPagePaths, file: string }[] = [
   { key: 'settings', file: 'SettingsPage.vue' },
   { key: 'changes', file: 'ChangesPage.vue' },
+  { key: 'history', file: 'HistoryPage.vue' },
 ]
 
 export default defineNuxtModule<ConfigurationModuleOptions>({
-  meta: { name: '@nuxt4-layers/configuration/pages', configKey: 'configuration' },
+  meta: { name: '@nuxt-layers/configuration/pages', configKey: 'configuration' },
   defaults: {
-    pages: { enabled: true, paths: { settings: '/configuration', changes: '/configuration/changes' } },
+    pages: { enabled: true, paths: { settings: '/configuration', changes: '/configuration/changes', history: '/configuration/history' } },
     signIn: '/sign-in',
   },
   setup(options, nuxt) {

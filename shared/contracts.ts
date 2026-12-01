@@ -46,6 +46,8 @@ export {
 
 export type {
   ConfigurationCatalogue,
+  ConfigurationDefinition,
+  ConfigurationValidationContext,
   ConfigurationRisk,
   ConfigurationScopeKind,
   ConfigurationSensitivity,
@@ -54,6 +56,8 @@ export type {
 } from './settings'
 export {
   buildConfigurationCatalogue,
+  configurationDefinition,
+  validateConfigurationDeclarations,
   CONFIGURATION_RISKS,
   CONFIGURATION_SCOPES,
   CONFIGURATION_SENSITIVITIES,
@@ -70,6 +74,7 @@ export { CONFIGURATION_SETTINGS, SOCIAL_NETWORKS } from './catalogue'
 
 export type {
   ConfigurationAnswer,
+  ConfigurationEffectiveRevision,
   ConfigurationLayers,
   ConfigurationProvenance,
   ConfigurationScopeReference,
@@ -84,6 +89,7 @@ export type {
   ConfigurationChangeRoute,
   ConfigurationChangeStatus,
   ConfigurationChangeTarget,
+  ConfigurationTransition,
   ConfigurationSubject,
 } from './changes'
 export {
@@ -93,6 +99,7 @@ export {
   CHANGE_STATUSES,
   changeTargetSchema,
   configurationChangeRequestSchema,
+  configurationTransitionSchema,
   CRITICAL_FRESHNESS_MINUTES,
   decisionSchema,
   justificationSchema,

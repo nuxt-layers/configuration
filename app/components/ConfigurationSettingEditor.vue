@@ -28,12 +28,19 @@ const where = computed(() => {
 })
 
 const editing = ref(false)
+const reviewedDigest = ref<string | null>(null)
+const reviewedRevision = ref<string | null>(null)
+const migrationRequired = computed(() => setHere.value && props.view.inForce?.unavailableKeys?.includes(key.value))
+const reviewedMigration = ref(false)
 const draft = ref<unknown>(undefined)
 const reasonCode = ref<string>('update')
 const reference = ref('')
 const notice = ref<string | null>(null)
 
 function edit() {
+  reviewedDigest.value = props.view.digests[key.value] ?? null
+  reviewedRevision.value = props.view.storedRevisions?.[key.value] ?? null
+  reviewedMigration.value = !!migrationRequired.value
   draft.value = structuredClone(toRaw(props.view.values[key.value] ?? inForce.value))
   notice.value = null
   editing.value = true
@@ -46,15 +53,29 @@ function target(): Record<string, string> {
 }
 
 async function send(value: unknown) {
+  if (action.disabled.value || props.view.closed) return
   notice.value = null
   const change = await action.run(() => administration.requestChange({
     target: target(),
     set: { [key.value]: value },
-    expected: { [key.value]: props.view.digests[key.value] ?? null },
+    expected: { [key.value]: reviewedDigest.value },
+    ...(reviewedMigration.value ? { transition: { kind: 'definition-migration' as const, key: key.value, expectedRevision: reviewedRevision.value } } : {}),
     justification: { reasonCode: reasonCode.value, ...(reference.value.trim() ? { reference: reference.value.trim() } : {}) },
   }))
-  if (!change) return
+  if (!change) {
+    if (action.code.value === 'conflict') {
+      editing.value = false
+      emit('changed')
+    }
+    return
+  }
   const time = text('configuration.common.utc', { time: formatConfigurationTime(change.expiresAt ?? change.appliesAt) })
+  if (change.status === 'rejected') {
+    action.error.value = action.messageFor({ code: 'conflict', reason: change.reasonCode ?? 'setting-changed' })
+    editing.value = false
+    emit('changed')
+    return
+  }
   notice.value = change.status === 'applied'
     ? text('configuration.admin.saved')
     : change.route === 'published-delay'
@@ -78,14 +99,19 @@ const clear = () => send(null)
         <span :class="configurationClasses.badge">{{ text(scope.scope === 'account' ? `configuration.admin.account-risk.${declaration.risk}` : `configuration.admin.risk.${declaration.risk}`) }}</span>
         <span v-if="pending" :class="configurationClasses.badge">{{ text('configuration.admin.pending') }}</span>
       </div>
+      <ConfigurationAlert v-if="migrationRequired" tone="error" :focus-on-mount="false">{{ text('configuration.admin.migration-required') }}</ConfigurationAlert>
       <p :class="configurationClasses.text">{{ summariseConfigurationValue(inForce) || text('configuration.admin.not-set') }}</p>
       <p :class="configurationClasses.muted">{{ where }}</p>
+      <p v-if="view.inForce?.revisions?.[key]" :class="configurationClasses.muted">
+        {{ text('configuration.admin.definition-version', { version: view.inForce.revisions[key]?.definitionVersion ?? text('configuration.admin.unknown-version') }) }}
+        · {{ text(`configuration.admin.qualification.${view.inForce.revisions[key]?.qualification}`) }}
+      </p>
 
       <ConfigurationAlert v-if="action.error.value" tone="error">{{ action.error.value }}</ConfigurationAlert>
       <ConfigurationAlert v-if="notice" tone="success" :focus-on-mount="false">{{ notice }}</ConfigurationAlert>
 
       <div v-if="!editing && !view.closed" :class="configurationClasses.row">
-        <button type="button" :class="configurationClasses.secondaryButton" :aria-describedby="`${domId}-label`" :disabled="action.disabled.value" @click="edit">{{ text('configuration.common.edit') }}</button>
+        <button type="button" :class="configurationClasses.secondaryButton" :aria-describedby="`${domId}-label`" :disabled="action.disabled.value" @click="edit">{{ text(migrationRequired ? 'configuration.admin.migrate' : 'configuration.common.edit') }}</button>
       </div>
 
       <form v-if="editing" :class="configurationClasses.stack" novalidate @submit.prevent="save">

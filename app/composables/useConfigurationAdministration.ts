@@ -1,4 +1,4 @@
-import type { ConfigurationAnswer, ConfigurationChange, ConfigurationErrorCode, ConfigurationRisk, ConfigurationVisibility } from '../../shared/contracts'
+import type { ConfigurationAnswer, ConfigurationDefinition, ConfigurationTransition, ConfigurationChange, ConfigurationErrorCode, ConfigurationRisk, ConfigurationVisibility } from '../../shared/contracts'
 import { CONFIGURATION_ERROR_CODES } from '../../shared/contracts'
 
 /** A scope as the administration pages name it, from the route's query. */
@@ -10,6 +10,8 @@ export type ConfigurationAdminScope =
 
 export interface ConfigurationDeclarationView {
   key: string
+  owner?: string
+  version?: number
   risk: ConfigurationRisk
   visibility: ConfigurationVisibility
   sensitivity: 'organisational' | 'possibly-personal'
@@ -24,9 +26,21 @@ export interface ConfigurationScopeView {
   declarations: ConfigurationDeclarationView[]
   values: Record<string, unknown>
   digests: Record<string, string>
+  storedRevisions?: Record<string, string>
   inForce: ConfigurationAnswer | null
   openChanges: ConfigurationChange[]
   closed: string | null
+}
+
+export interface ConfigurationHistoryEntry {
+  changeId: string
+  key: string
+  previous: unknown
+  next: unknown
+  appliedAt: string
+  previousDefinition?: ConfigurationDefinition | null
+  nextDefinition?: ConfigurationDefinition | null
+  transition?: ConfigurationTransition | null
 }
 
 export interface ConfigurationErrorBody {
@@ -53,8 +67,9 @@ function query(scope: ConfigurationAdminScope): Record<string, string> {
 export function useConfigurationAdministration() {
   const request = useRequestFetch()
   return {
+    history: (scope: ConfigurationAdminScope) => request<ConfigurationHistoryEntry[]>('/api/configuration/history', { query: { ...query(scope), limit: '100' } }),
     readScope: (scope: ConfigurationAdminScope) => request<ConfigurationScopeView>('/api/configuration/admin', { query: query(scope) }),
-    requestChange(body: { target: Record<string, string>, set: Record<string, unknown>, expected: Record<string, string | null>, justification: { reasonCode: string, reference?: string } }) {
+    requestChange(body: { target: Record<string, string>, set: Record<string, unknown>, expected: Record<string, string | null>, transition?: ConfigurationTransition, justification: { reasonCode: string, reference?: string } }) {
       return $fetch<ConfigurationChange>('/api/configuration/changes', { method: 'POST', body })
     },
     decide: (change: ConfigurationChange, decision: 'approve' | 'reject') =>

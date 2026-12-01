@@ -28,7 +28,7 @@ describe.skipIf(!hasDatabase)('Migrations (PostgreSQL)', () => {
   })
 
   it('applies each migration once', async () => {
-    expect(await runConfigurationMigrations(admin, 'configuration', role)).toEqual(['0001_values_changes_history_outbox', '0002_host_names', '0003_identity_events', '0004_account_scope'])
+    expect(await runConfigurationMigrations(admin, 'configuration', role)).toEqual(['0001_values_changes_history_outbox', '0002_host_names', '0003_identity_events', '0004_account_scope', '0005_definition_evidence', '0006_governed_transitions'])
     expect(await runConfigurationMigrations(admin, 'configuration', role)).toEqual([])
   })
 
@@ -42,6 +42,7 @@ describe.skipIf(!hasDatabase)('Migrations (PostgreSQL)', () => {
       await runtime.query(`insert into "configuration"."outbox" ("event", "created_at") values ('{}', now())`)
       await expect(runtime.query(`create table "configuration"."x" ("y" int)`)).rejects.toThrow(/permission denied/)
       await expect(runtime.query(`alter table "configuration"."value" add column "z" int`)).rejects.toThrow(/must be owner/)
+      expect((await runtime.query(`select "id" from "configuration"."migration"`)).rows).toHaveLength(6)
       await expect(runtime.query(`delete from "configuration"."migration"`)).rejects.toThrow(/permission denied/)
     }
     finally {

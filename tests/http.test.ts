@@ -174,6 +174,8 @@ describe.skipIf(!hasDatabase)('the /api/configuration endpoints', () => {
     world.grant(alice, GROUP, teamA)
     expect((await call('POST', 'http://acme.test/api/configuration/changes', { as: alice, body, origin: null })).status).toBe(403)
     expect((await call('POST', 'http://acme.test/api/configuration/changes', { as: alice, body, origin: 'http://evil.test' })).status).toBe(403)
+    expect((await call('POST', 'http://acme.test/api/configuration/changes', { as: alice, body, origin: 'http://acme.test:3000' })).status).toBe(403)
+    expect((await call('POST', 'http://acme.test/api/configuration/changes', { as: alice, body, origin: 'https://acme.test' })).status).toBe(403)
     expect((await call('POST', 'http://acme.test/api/configuration/changes', { as: alice, body })).status).toBe(200)
   })
 

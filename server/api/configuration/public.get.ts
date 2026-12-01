@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { getRequestHeader, setResponseHeaders, setResponseStatus } from 'h3'
-import { canonicalJson } from '../../../shared/contracts'
+import { canonicalJson, ConfigurationFailure } from '../../../shared/contracts'
 import { configurationHandler, tenantOf } from '../../internal/http'
 import { readConfigurationForViewer } from '../../utils/configuration-server'
 
@@ -11,7 +11,7 @@ import { readConfigurationForViewer } from '../../utils/configuration-server'
 export default configurationHandler(async (event) => {
   const tenantId = await tenantOf(event)
   const answer = await readConfigurationForViewer({ subject: null, tenantId })
-    ?? await readConfigurationForViewer({ subject: null, tenantId: null })
+  if (!answer) throw new ConfigurationFailure('forbidden')
   const etag = `"${createHash('sha256').update(canonicalJson(answer)).digest('base64url').slice(0, 27)}"`
   setResponseHeaders(event, { 'cache-control': 'public, max-age=60', 'etag': etag, 'vary': 'Host' })
   if (getRequestHeader(event, 'if-none-match') === etag) {

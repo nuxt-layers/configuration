@@ -130,6 +130,23 @@ alter table {{schema}}."change" drop constraint "change_scope_check",
   add constraint "change_account_check" check ("scope" <> 'account' or ("tenant_id" is null and "scope_id" = "requester_id" and "route" = 'none'));
 `,
   },
+  {
+    id: '0005_definition_evidence',
+    sql: `
+-- Legacy rows retain null: historical definitions must never be invented.
+alter table {{schema}}."change" add column "definitions" jsonb;
+alter table {{schema}}."value" add column "definition" jsonb;
+alter table {{schema}}."history" add column "previous_definition" jsonb,
+  add column "next_definition" jsonb;
+`,
+  },
+  {
+    id: '0006_governed_transitions',
+    sql: `
+alter table {{schema}}."change" add column "transition" jsonb;
+alter table {{schema}}."history" add column "transition" jsonb;
+`,
+  },
 ]
 
 const SCHEMA_PATTERN = /^[a-z_][a-z0-9_]{0,62}$/
@@ -157,7 +174,9 @@ export async function runConfigurationMigrations(pool: PostgresPoolLike, schema:
   try {
     await client.query('begin')
     await client.query('select pg_advisory_xact_lock(hashtext($1))', [`configuration-migrations:${schema}`])
-    await client.query(`create schema if not exists ${quoted}`)
+    // Desktop provisions the schema for its migration role without database CREATE.
+    const existing = await client.query('select 1 from pg_namespace where nspname = $1', [schema])
+    if (existing.rows.length === 0) await client.query(`create schema ${quoted}`)
     await client.query(`create table if not exists ${quoted}."migration" ("id" text primary key, "applied_at" timestamptz not null default now())`)
     const { rows } = await client.query(`select "id" from ${quoted}."migration"`)
     const done = new Set(rows.map(row => row.id as string))
@@ -170,6 +189,7 @@ export async function runConfigurationMigrations(pool: PostgresPoolLike, schema:
     if (runtimeRole !== undefined) {
       const role = `"${runtimeRole}"`
       await client.query(`grant usage on schema ${quoted} to ${role}`)
+      await client.query(`grant select on ${quoted}."migration" to ${role}`)
       await client.query(`grant select, insert, update, delete on ${quoted}."value", ${quoted}."change", ${quoted}."approval", ${quoted}."history", ${quoted}."outbox" to ${role}`)
       await client.query(`grant usage on sequence ${quoted}."history_sequence_seq", ${quoted}."outbox_sequence_seq" to ${role}`)
       await client.query(`grant select, insert, update on ${quoted}."tenant", ${quoted}."processed_event" to ${role}`)

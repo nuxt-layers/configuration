@@ -1,6 +1,6 @@
 # Configuration Host Contract
 
-What a host needs to compose Configuration 0.0.0 (contract version 1), and nothing else ([ADR-0012](https://github.com/nuxt-layers/architecture-rules/blob/master/docs/decisions/ADR-0012-trivial-composition.md#6-a-one-page-host-contract) §6). The [contract](docs/contracts.md) and the code stay the source: where this page disagrees with them, this page is the bug. Configuration does not meet ADR-0012 yet: it has no single call taking the shared shapes, no `examples/minimal-host`, and no default for its Identity and Authorisation ports, so today the host wires the layer's own adapters below itself.
+Configuration 0.0.0 (contract version 1). Compose using the public startup operation below. Identity, Authorisation and Authentication retain their own authority; Configuration consumes their public ports. Full ADR-0012 acceptance remains pending.
 
 ## Install
 
@@ -8,21 +8,22 @@ What a host needs to compose Configuration 0.0.0 (contract version 1), and nothi
 "@nuxt-layers/configuration": "github:nuxt-layers/configuration#master"
 ```
 
-`extends: ['@nuxt-layers/configuration']` in `nuxt.config.ts`; install with `--frozen-lockfile`. One Nitro plugin, beside the IAM suite's (members' functions and the layer's adapters are auto-imported):
+`extends: ['@nuxt-layers/configuration']` in `nuxt.config.ts`; install with `--frozen-lockfile`. One Nitro plugin, beside the IAM suite's (server functions and adapters are auto-imported):
 
 ```ts
-provideConfigurationDatabase({ dialect: 'postgres', pool, migrationPool, runtimeRole: 'configuration_runtime' })
-provideConfigurationCatalogue([demoEnabled]) // the host's own declarations, below
-provideConfigurationDeployment({ 'site.name': 'Example', 'demo.enabled': process.env.DEMO_ENABLED === 'true' })
-provideConfigurationSubjectResolver(configurationSubjectResolverFromAuthentication({ getAuthenticatedPrincipal }))
-provideConfigurationDirectory(configurationDirectoryFromIdentity(getIdentityDirectory()))
-provideConfigurationGovernance(configurationGovernanceFromIdentity(getIdentityAccessGovernance()))
-provideConfigurationAccessDecision(configurationAccessDecisionFromAuthorisation({ qualifies: authorisationQualifies, countQualifying: countAuthorisationQualifying }))
-provideConfigurationPlatformGroup(process.env.IDENTITY_PLATFORM_GROUP_ID!)
-await migrateConfigurationDatabase()
+await composeConfiguration({
+  database: { dialect: 'postgres', pool, runtimeRole },
+  catalogue: [demoEnabled],
+  deployment: { 'site.name': 'Example' },
+  subjectResolver: configurationSubjectResolverFromAuthentication({ getAuthenticatedPrincipal }),
+  directory: configurationDirectoryFromIdentity(getIdentityDirectory()),
+  governance: configurationGovernanceFromIdentity(getIdentityAccessGovernance()),
+  access: configurationAccessDecisionFromAuthorisation({ qualifies: authorisationQualifies, countQualifying: countAuthorisationQualifying }),
+  platformGroupId: process.env.IDENTITY_PLATFORM_GROUP_ID!,
+})
 ```
 
-Call `provideConfigurationCatalogue` before `provideConfigurationDeployment`: deployment values are parsed against the catalogue, and an undeclared key or invalid value throws at start-up.
+Before starting the host, an operator runs `runConfigurationMigrations(migrationPool, schema, runtimeRole)` from the public `@nuxt-layers/configuration/migrations` entry point using only the scoped migration credential. The host supplies only its scoped runtime pool and actual runtime role. Startup checks role identity and restrictive attributes, exact migration IDs and reads of required tables before registering the database. Failure rejects startup and clears composition; no ephemeral database is substituted. Optional inputs: `tenants`, `clock`, `retentionDays`, `catalogue`, `deployment`. Existing individual `provideConfiguration*` functions remain available for compatibility; do not use migration credentials in an operational host.
 
 ## Settings
 
@@ -53,7 +54,7 @@ The value in force is the first of: the deployment value when `locked`; the acco
 The layer's own keys live in the reserved `site`, `organisation`, `contact`, `social`, `legal` and `seo` namespaces. A host declares its own:
 
 ```ts
-const demoEnabled = defineConfigurationSetting({ key: 'demo.enabled', schema: z.boolean(), scopes: ['platform'], visibility: 'public', sensitivity: 'organisational', risk: 'low', default: false, locked: true })
+const demoEnabled = defineConfigurationSetting({ key: 'demo.enabled', owner: 'demo', version: 1, validate: async ({ value }) => typeof value === 'boolean', schema: z.boolean(), scopes: ['platform'], visibility: 'public', sensitivity: 'organisational', risk: 'low', default: false, locked: true })
 ```
 
 `scopes` any of the four; `visibility` `public`, `members` or `server` (an `account` setting is never `public`); `sensitivity` `organisational` or `possibly-personal`; `risk` `low` to `critical`; `inherits` `lineage` (default) or `none`. A `locked` setting is set only by `provideConfigurationDeployment`: no scope, page or import changes it at run time, and a change naming it is `validation-failed`. Use it for what the deployment, not an administrator, decides, such as `demo.enabled`. Never declare a secret, personal data or another member's policy.
@@ -71,7 +72,9 @@ const demoEnabled = defineConfigurationSetting({ key: 'demo.enabled', schema: z.
 | `clock.time-pattern` | `HH:mm:ss` | Bounded presentation-pattern string |
 | `clock.date-time-pattern` | `dd/MM/yyyy HH:mm:ss` | Bounded presentation-pattern string |
 
-**Complete host declaration example.** Put the following in the host's own TypeScript module (for example `shared/clock-preferences.ts`). The imports are public; `zod` must be available to the host. This example is equivalent to the optional repository example, not a Configuration API addition.
+**Legacy individual-provider example.** For new `composeConfiguration` use, register only platform/tenant/group defaults and supply explicit owner/version and the actual source-owner validator. Do not compose the legacy example unchanged.
+
+**Complete legacy host declaration example.** Put the following in the host's own TypeScript module (for example `shared/clock-preferences.ts`). The imports are public; `zod` must be available to the host. This example is equivalent to the optional repository example, not a Configuration API addition.
 
 ```ts
 import { z } from 'zod'
@@ -165,7 +168,7 @@ Configuration works without Clock. A host without Configuration can provide the 
 
 | Need | Shared shape (ADR-0012 §2) | Today |
 |---|---|---|
-| Database | A `pg` pool; the layer owns its schema | `{ dialect: 'postgres', pool, schema?: 'configuration', migrationPool?, runtimeRole? }`. Without it only deployment values and defaults are served, and every change is `unavailable` |
+| Database | A `pg` pool; the layer owns its schema | `{ dialect: 'postgres', pool, schema?: 'configuration', runtimeRole }` via `composeConfiguration` (legacy individual provider additionally accepts `migrationPool`). Without it database-dependent reads and changes are `unavailable`; no fallback store is used |
 | Caller | `resolveCaller(event)` | `provideConfigurationSubjectResolver({ resolve(event) })` → `{ identityId, kind: 'person' \| 'service', assurance: { level, phishingResistant, authenticatedAt } }` or `null`; the tenant comes from the host name, never the caller |
 | Access | `decide(caller, action, resource)` | Not offered yet. Four ports, filled by the adapters above: access decision (`allows`, `countQualifying`, `riskOf`), Identity's directory and access governance, and the platform group. `provideConfigurationTenants({ describeTenant })` is optional |
 | Mail | `send(...)` | None: Configuration sends no mail. Notify approvers from `configuration.change-requested` |
@@ -202,7 +205,13 @@ Add `CONFIGURATION_PERMISSIONS` to Authorisation's catalogue, register their res
 
 How a change is decided: every change is a pending change, whatever its risk. The requester must hold the scope's permission now (`strong`); its risk is the highest of each key's risk, the permission's risk and, at `platform`, `high`; the requester steps up to it (`high` aal2; `critical` aal2, phishing resistant, within 15 minutes). `low` and `medium` apply at once. `high` and `critical` need one approver who holds the same permission, else an owner of the parent or root group, else a published delay (72 or 168 hours). An approval is bound to the change's digest; every rule is checked again on applying.
 
+## Definition evidence
+
+New host declarations passed to `composeConfiguration` require `owner`, positive integer `version`, and async `validate(context)`; account scopes additionally require `accountOperational: true` and organisational sensitivity. The owner validates deployment/default values, requests and activation. A refused activation is rejected; a failed provider leaves the operation unavailable. Approval digests bind a snapshot of the declaration. Applied values and history retain this evidence. Server effective answers include per-key `revisions` with recorded change ID, effective time, definition owner/version and qualification. Legacy stored values are explicitly unverified, deployment/default values have no invented persisted revision, and a selected incompatible definition produces `unavailable` rather than fallback. The history endpoint includes the prior and next definition evidence. Legacy pending requests must be proposed afresh; existing stored values retain null historical evidence. Changing semantic refinements requires the owner to increment the version. Definition migration is a deliberate single-key governed transition: supply `transition: { kind: 'definition-migration', key, expectedRevision }` with the current stored revision, replacement value and expected value digest. The source owner must validate the transition under a newer definition; owner changes and version downgrades are refused. Rollback uses `transition: { kind: 'rollback', key, expectedRevision, historyChangeId }` and the historical previous value; incompatible historical values cannot be reactivated. Both require at least high risk and normal scope governance; neither rewrites history. The administration GUI supports migration and rollback review. Legacy individual-provider registration is unchanged.
+
 ## Screens
+
+The optional history screen at `/configuration/history` uses the same scope selector and server-authorised history endpoint as the settings and changes screens. It lists the latest 100 applied setting changes, including the previous and applied values, UTC timestamp and change identifier. It does not perform rollback or reveal unauthorised scopes. The path is configurable via `configuration.pages.paths.history`.
 
 The presentation part is styled only with Theme Manager's vocabulary. Import `@nuxt-layers/theme-manager/presentation.css`, then `@nuxt-layers/configuration/tailwind.css`.
 

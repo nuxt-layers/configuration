@@ -1,6 +1,6 @@
 import { setResponseHeader } from 'h3'
 import { z } from 'zod'
-import { identifierSchema } from '../../../shared/contracts'
+import { identifierSchema, ConfigurationFailure } from '../../../shared/contracts'
 import { configurationHandler, readQuery, requireSubject, tenantOf } from '../../internal/http'
 import { readConfigurationForViewer } from '../../utils/configuration-server'
 
@@ -15,5 +15,7 @@ export default configurationHandler(async (event) => {
   const subject = await requireSubject(event)
   const { groupId, scope } = readQuery(event, querySchema)
   setResponseHeader(event, 'cache-control', 'private, no-store')
-  return readConfigurationForViewer({ subject, tenantId: await tenantOf(event), groupId, account: scope === 'account' })
+  const answer = await readConfigurationForViewer({ subject, tenantId: await tenantOf(event), groupId, account: scope === 'account' })
+  if (!answer) throw new ConfigurationFailure('forbidden')
+  return answer
 })

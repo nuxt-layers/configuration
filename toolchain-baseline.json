@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "repository": "nuxt-layers-test/application-test-template",
+  "revision": "f16390b00420455683aa1a27c0f53a18d8b28182",
+  "path": "toolchain.json",
+  "profile": "nuxt-layer-development"
+}

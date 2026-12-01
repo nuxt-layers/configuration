@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "artefact": "configuration",
+  "requirements": [
+    {
+      "id": "configuration-postgresql",
+      "kind": "database",
+      "port": "ConfigurationDatabase",
+      "contract": "CONTRACT.md",
+      "compatibility": "PostgreSQL with pg-compatible pools, owner schema, distinct scoped migration and runtime identities; Docker Desktop application-postgresql (PostgreSQL 18)",
+      "optional": false,
+      "failureBehavior": "Reject startup or return unavailable for affected reads and writes; no ephemeral fallback. DB-01 requires real scoped migration, tenant and cross-owner denial, and recovery evidence."
+    }
+  ]
+}

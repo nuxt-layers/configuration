@@ -11,6 +11,8 @@ import type {
   ConfigurationConflictReason,
   ConfigurationDirectory,
   ConfigurationDocument,
+  ConfigurationDefinition,
+  ConfigurationEffectiveRevision,
   ConfigurationEvent,
   ConfigurationGovernance,
   ConfigurationGovernedGroup,
@@ -21,12 +23,14 @@ import type {
   ConfigurationScopeReference,
   ConfigurationSubject,
   ConfigurationTenants,
+  ConfigurationTransition,
   ConfigurationValues,
   ConfigurationVisibility,
   PostgresPoolLike,
 } from '../../shared/contracts'
 import {
   canonicalJson,
+  configurationDefinition,
   changeTargetSchema,
   CONFIGURATION_RETENTION,
   CONFIGURATION_DOCUMENT_FORMAT,
@@ -143,6 +147,8 @@ interface ChangeRow {
   owner_group_id: string | null
   set: Record<string, unknown>
   expected: Record<string, string | null>
+  definitions: Record<string, ConfigurationDefinition> | null
+  transition: ConfigurationTransition | null
   justification: { reasonCode: string, reference?: string }
   digest: string
   status: ConfigurationChangeStatus
@@ -170,7 +176,7 @@ function managePermission(scope: ConfigurationScopeKind): ConfigurationPermissio
 type DisposalReason = 'group-disposed' | 'tenant-disposed' | 'account-closed'
 
 /** The digest of everything a change will do and how it was routed (§7.3). */
-function changeDigest(row: Pick<ChangeRow, 'scope' | 'scope_id' | 'tenant_id' | 'governing_group_id' | 'requester_id' | 'risk' | 'justification' | 'set' | 'expected' | 'required_approvals' | 'route' | 'group_requirement' | 'owner_group_id'>): string {
+function changeDigest(row: Pick<ChangeRow, 'scope' | 'scope_id' | 'tenant_id' | 'governing_group_id' | 'requester_id' | 'risk' | 'justification' | 'set' | 'expected' | 'required_approvals' | 'route' | 'group_requirement' | 'owner_group_id' | 'definitions' | 'transition'>): string {
   return sha256(canonicalJson({
     target: targetOf(row),
     tenantId: row.tenant_id,
@@ -180,6 +186,8 @@ function changeDigest(row: Pick<ChangeRow, 'scope' | 'scope_id' | 'tenant_id' | 
     justification: row.justification,
     set: row.set,
     expected: row.expected,
+    ...(row.definitions === null ? {} : { definitions: row.definitions }),
+    ...(row.transition === null ? {} : { transition: row.transition }),
     requiredApprovals: row.required_approvals,
     route: row.route,
     groupRequirement: row.group_requirement,
@@ -225,20 +233,40 @@ export function createConfigurationService(deps: ServiceDependencies) {
 
   // ---------------------------------------------------------------- values
 
-  /** Stored values of the given scopes, each parsed against the catalogue; anything it refuses is ignored. */
-  async function storedValues(client: Pick<Client, 'query'>, scopes: readonly { scope: ConfigurationScopeKind, scopeId: string }[], lock = false): Promise<Map<string, Record<string, unknown>>> {
+  interface StoredEvidence {
+    definition: ConfigurationDefinition | null
+    revision: string
+    effectiveAt: string
+    valid: boolean
+    raw: unknown
+  }
+
+  /** Values and revision metadata are read together in a single database statement. */
+  async function storedValues(client: Pick<Client, 'query'>, scopes: readonly { scope: ConfigurationScopeKind, scopeId: string }[], lock = false, evidence?: Map<string, StoredEvidence>): Promise<Map<string, Record<string, unknown>>> {
     const catalogue = deps.catalogue()
     const result = new Map<string, Record<string, unknown>>(scopes.map(entry => [`${entry.scope}:${entry.scopeId}`, {}]))
     if (scopes.length === 0) return result
     const { rows } = await client.query(
-      `select "scope", "scope_id", "key", "value" from ${s}."value" where ("scope", "scope_id") in (select * from unnest($1::text[], $2::text[]))${lock ? ' for update' : ''}`,
+      `select "scope", "scope_id", "key", "value", "definition", "change_id", "updated_at" from ${s}."value" where ("scope", "scope_id") in (select * from unnest($1::text[], $2::text[]))${lock ? ' for update' : ''}`,
       [scopes.map(entry => entry.scope), scopes.map(entry => entry.scopeId)],
     )
     for (const row of rows) {
       const declaration = catalogue.get(row.key as string)
       if (!declaration?.scopes.includes(row.scope as ConfigurationScopeKind)) continue
       const parsed = declaration.schema.safeParse(row.value)
-      if (parsed.success) result.get(`${row.scope}:${row.scope_id}`)![row.key as string] = parsed.data
+      if (evidence) {
+        evidence.set(`${row.scope}:${row.scope_id}:${row.key}`, {
+          definition: row.definition as ConfigurationDefinition | null,
+          revision: row.change_id as string,
+          effectiveAt: (row.updated_at as Date).toISOString(),
+          valid: parsed.success,
+          raw: row.value,
+        })
+        // Preserve the higher-precedence candidate even when invalid, so the selected
+        // key fails closed instead of silently falling through to an inherited default.
+        result.get(`${row.scope}:${row.scope_id}`)![row.key as string] = parsed.success ? parsed.data : row.value
+      }
+      else if (parsed.success) result.get(`${row.scope}:${row.scope_id}`)![row.key as string] = parsed.data
     }
     return result
   }
@@ -258,7 +286,7 @@ export function createConfigurationService(deps: ServiceDependencies) {
    * provenance (§4). `null` when the tenant, group or account does not exist
    * or is closed or deleted, or the group is a personal group.
    */
-  async function getConfiguration(input: { tenantId?: string, groupId?: string, accountId?: string, keys?: readonly string[], visibility: ConfigurationVisibility }) {
+  async function getConfiguration(input: { tenantId?: string, groupId?: string, accountId?: string, keys?: readonly string[], visibility: ConfigurationVisibility }, administration = false) {
     const tenantId = input.tenantId === undefined ? undefined : parse(() => identifierSchema.parse(input.tenantId))
     const groupId = input.groupId === undefined ? undefined : parse(() => identifierSchema.parse(input.groupId))
     const accountId = input.accountId === undefined ? undefined : parse(() => identifierSchema.parse(input.accountId))
@@ -289,14 +317,43 @@ export function createConfigurationService(deps: ServiceDependencies) {
       ...lineage.map(id => ({ scope: 'group' as const, scopeId: id })),
       ...(accountId === undefined ? [] : [{ scope: 'account' as const, scopeId: accountId }]),
     ]
-    const stored = await storedValues({ query }, scopes)
-    return resolveConfiguration(deps.catalogue(), {
+    const evidence = new Map<string, StoredEvidence>()
+    const stored = await storedValues({ query }, scopes, false, evidence)
+    const catalogue = deps.catalogue()
+    const answer = resolveConfiguration(catalogue, {
       deployment: deps.deployment(),
       platform: stored.get('platform:')!,
       tenant: tenant === undefined ? undefined : stored.get(`tenant:${tenant}`),
       account: accountId === undefined ? undefined : stored.get(`account:${accountId}`),
       lineage: lineage.map(id => ({ groupId: id, values: stored.get(`group:${id}`)! })),
     }, { keys: input.keys, visibility: input.visibility })
+    const revisions: Record<string, ConfigurationEffectiveRevision> = {}
+    const unavailableKeys: string[] = []
+    for (const key of Object.keys(answer.values)) {
+      const definition = configurationDefinition(catalogue.get(key)!)
+      const provenance = answer.provenance[key]!
+      const source = provenance.source
+      const scopeId = source === 'group' ? provenance.groupId : source === 'tenant' ? tenant : source === 'account' ? accountId : ''
+      const recorded = evidence.get(`${source}:${scopeId}:${key}`)
+      if (recorded && (!recorded.valid
+        || (recorded.definition && canonicalJson(recorded.definition) !== canonicalJson(definition))
+        || (!recorded.definition && definition.version !== 1))) {
+        if (!administration) throw new ConfigurationFailure('unavailable', 'definition-incompatible')
+        unavailableKeys.push(key)
+        delete answer.values[key]
+        delete answer.provenance[key]
+        continue
+      }
+      const legacy = recorded && (!recorded.definition || recorded.definition.owner === 'unassigned')
+      revisions[key] = {
+        definitionOwner: legacy || definition.owner === 'unassigned' ? null : definition.owner,
+        definitionVersion: legacy ? null : definition.version,
+        revision: recorded?.revision ?? null,
+        effectiveAt: recorded?.effectiveAt ?? null,
+        qualification: recorded ? legacy ? 'legacy-unverified' : 'recorded' : source === 'default' ? 'default' : 'deployment',
+      }
+    }
+    return { ...answer, revisions, ...(administration ? { unavailableKeys } : {}) }
   }
 
   // ---------------------------------------------------------------- scopes
@@ -485,6 +542,8 @@ export function createConfigurationService(deps: ServiceDependencies) {
   function view(row: ChangeRow, approvals: { approver_id: string, decision: 'approve' | 'reject', decided_at: Date }[]): ConfigurationChange {
     return {
       changeId: row.change_id,
+      definitions: row.definitions,
+      transition: row.transition,
       target: targetOf(row),
       governingGroupId: row.governing_group_id,
       tenantId: row.tenant_id,
@@ -554,27 +613,34 @@ export function createConfigurationService(deps: ServiceDependencies) {
     if (permission && !await allows(row.requester_id, permission, row.governing_group_id)) return reject('permission-lost')
     const checked = checkKeys(row.scope, row.set)
     if (checked.problem || canonicalJson(checked.set) !== canonicalJson(row.set)) return reject('setting-changed')
+    // Legacy approvals cannot authorise a new definition. Require a fresh proposal.
+    if (!row.definitions || canonicalJson(row.definitions) !== canonicalJson(definitionsFor(checked.set))) return reject('setting-changed')
+    if (!row.transition && !await validateOwners(located, checked.set, 'activation')) return reject('setting-changed')
     const risk = highestRisk([...checked.risks, ...permission ? [await port(() => deps.access().riskOf(permission))] : [], SCOPE_RISK_FLOOR[row.scope]])
     if (riskRank(risk) > riskRank(row.risk)) return reject('risk-raised')
     await lockScope(client, row.scope, row.scope_id)
     if (await valuesChanged(client, row.scope, row.scope_id, row.expected)) return reject('values-changed')
+    if (!await checkTransition(client, row, located, 'activation')) return reject('setting-changed')
     if (row.tenant_id && await hostTaken(client, row.tenant_id, row.set[HOST_NAMES])) return reject('host-taken')
 
     const catalogue = deps.catalogue()
-    const previous = await storedValues(client, [{ scope: row.scope, scopeId: row.scope_id }], true)
-    const before = previous.get(`${row.scope}:${row.scope_id}`)!
+    const { rows: previous } = await client.query(
+      `select "key", "value", "definition" from ${s}."value" where "scope" = $1 and "scope_id" = $2 for update`,
+      [row.scope, row.scope_id],
+    )
+    const before = new Map(previous.map(entry => [entry.key as string, entry]))
     for (const [key, value] of Object.entries(row.set)) {
       if (value === null) await client.query(`delete from ${s}."value" where "scope" = $1 and "scope_id" = $2 and "key" = $3`, [row.scope, row.scope_id, key])
       else {
         await client.query(
-          `insert into ${s}."value" ("scope", "scope_id", "tenant_id", "key", "value", "change_id", "updated_at") values ($1, $2, $3, $4, $5::jsonb, $6, $7)
-           on conflict ("scope", "scope_id", "key") do update set "value" = excluded."value", "change_id" = excluded."change_id", "updated_at" = excluded."updated_at"`,
-          [row.scope, row.scope_id, row.tenant_id, key, JSON.stringify(value), row.change_id, at],
+          `insert into ${s}."value" ("scope", "scope_id", "tenant_id", "key", "value", "change_id", "updated_at", "definition") values ($1, $2, $3, $4, $5::jsonb, $6, $7, $8::jsonb)
+           on conflict ("scope", "scope_id", "key") do update set "value" = excluded."value", "change_id" = excluded."change_id", "updated_at" = excluded."updated_at", "definition" = excluded."definition"`,
+          [row.scope, row.scope_id, row.tenant_id, key, JSON.stringify(value), row.change_id, at, JSON.stringify(row.definitions[key])],
         )
       }
       await client.query(
-        `insert into ${s}."history" ("change_id", "scope", "scope_id", "tenant_id", "key", "previous", "next", "possibly_personal", "applied_at") values ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9)`,
-        [row.change_id, row.scope, row.scope_id, row.tenant_id, key, before[key] === undefined ? null : JSON.stringify(before[key]), value === null ? null : JSON.stringify(value), catalogue.get(key)!.sensitivity === 'possibly-personal', at],
+        `insert into ${s}."history" ("change_id", "scope", "scope_id", "tenant_id", "key", "previous", "next", "possibly_personal", "applied_at", "previous_definition", "next_definition", "transition") values ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10::jsonb, $11::jsonb, $12::jsonb)`,
+        [row.change_id, row.scope, row.scope_id, row.tenant_id, key, before.has(key) ? JSON.stringify(before.get(key)!.value) : null, value === null ? null : JSON.stringify(value), catalogue.get(key)!.sensitivity === 'possibly-personal', at, before.get(key)?.definition ? JSON.stringify(before.get(key)!.definition) : null, JSON.stringify(row.definitions[key]), row.transition ? JSON.stringify(row.transition) : null],
       )
     }
     await finish(client, row, 'applied', null, at, actorId)
@@ -593,6 +659,65 @@ export function createConfigurationService(deps: ServiceDependencies) {
     await apply(client, row, actorId)
   }
 
+  function definitionsFor(set: Record<string, unknown>): Record<string, ConfigurationDefinition> {
+    const catalogue = deps.catalogue()
+    return Object.fromEntries(Object.keys(set).map(key => [key, configurationDefinition(catalogue.get(key)!)]))
+  }
+
+  async function validateOwners(located: Located, set: Record<string, unknown>, phase: 'request' | 'activation'): Promise<boolean> {
+    for (const [key, value] of Object.entries(set)) {
+      const declaration = deps.catalogue().get(key)!
+      if (declaration.validate && await port(() => declaration.validate!({
+        scope: located.scope, scopeId: located.scopeId || null, tenantId: located.tenantId,
+        key, value, definitionVersion: declaration.version ?? 1, phase,
+      })) !== true) return false
+    }
+    return true
+  }
+
+  /** Checked under the scope lock at request and activation. Migration is a new
+   * owner-validated transition, never an in-place schema reinterpretation. */
+  async function checkTransition(client: Client, row: ChangeRow, located: Located, phase: 'request' | 'activation'): Promise<boolean> {
+    const { rows } = await client.query(
+      `select "key", "value", "definition", "change_id" from ${s}."value" where "scope" = $1 and "scope_id" = $2 and "key" = any($3::text[])`,
+      [row.scope, row.scope_id, Object.keys(row.set)],
+    )
+    const current = new Map(rows.map(entry => [entry.key as string, entry]))
+    for (const key of Object.keys(row.set)) {
+      const prior = current.get(key)
+      const next = row.definitions![key]!
+      const previous = prior?.definition as ConfigurationDefinition | null | undefined
+      const transition = row.transition
+      const incompatible = !!prior && (previous ? canonicalJson(previous) !== canonicalJson(next) : next.version !== 1)
+      if (!transition) {
+        if (incompatible) return false
+        continue
+      }
+      if (key !== transition.key || (prior?.change_id ?? null) !== transition.expectedRevision) return false
+      const declaration = deps.catalogue().get(key)!
+      if (transition.kind === 'definition-migration') {
+        if (!prior || !incompatible || !declaration.validate || next.owner === 'unassigned'
+          || (previous && (previous.owner !== next.owner || previous.version >= next.version))) return false
+      }
+      else {
+        if (incompatible) return false
+        const { rows: history } = await client.query(
+          `select "previous", "previous_definition" from ${s}."history" where "scope" = $1 and "scope_id" = $2 and "key" = $3 and "change_id" = $4`,
+          [row.scope, row.scope_id, key, transition.historyChangeId],
+        )
+        if (history.length !== 1 || canonicalJson(history[0]!.previous) !== canonicalJson(row.set[key])) return false
+        if (history[0]!.previous !== null && (!history[0]!.previous_definition
+          || canonicalJson(history[0]!.previous_definition) !== canonicalJson(next))) return false
+      }
+      if (declaration.validate && await port(() => declaration.validate!({
+        scope: located.scope, scopeId: located.scopeId || null, tenantId: located.tenantId,
+        key, value: row.set[key], definitionVersion: next.version, phase,
+        transition: { kind: transition.kind, previousDefinition: previous ?? null, previousValue: prior?.value ?? null },
+      })) !== true) return false
+    }
+    return true
+  }
+
   /** §6: requests a change; it applies at once when no approver is needed. */
   async function request(input: { subject: ConfigurationSubject, request: unknown, correlationId: string, tenantId?: string | null }): Promise<ConfigurationChange> {
     const subject = parse(() => subjectSchema.parse(input.subject)) as ConfigurationSubject
@@ -609,9 +734,10 @@ export function createConfigurationService(deps: ServiceDependencies) {
     const permission = managePermission(located.scope)
     if (permission && !await allows(subject.identityId, permission, located.governingGroupId)) throw new ConfigurationFailure('forbidden')
     if (located.closed) throw new ConfigurationFailure('conflict', located.closed)
+    if (!requested.transition && !await validateOwners(located, checked.set, 'request')) throw new ConfigurationFailure('validation-failed', 'owner-constraint')
     if (group.referenceRequired && !requested.justification.reference) throw new ConfigurationFailure('validation-failed', 'reference-missing')
 
-    const risk = highestRisk([...checked.risks, ...permission ? [await port(() => deps.access().riskOf(permission))] : [], SCOPE_RISK_FLOOR[located.scope]])
+    const risk = highestRisk([...checked.risks, ...permission ? [await port(() => deps.access().riskOf(permission))] : [], SCOPE_RISK_FLOOR[located.scope], ...(requested.transition ? ['high' as const] : [])])
     const at = now()
     if (!meetsStepUp(risk, subject.assurance, at)) throw new ConfigurationFailure('insufficient-assurance')
 
@@ -655,6 +781,8 @@ export function createConfigurationService(deps: ServiceDependencies) {
       group_requirement: groupRequirement,
       owner_group_id: ownerGroupId,
       set: checked.set,
+      definitions: definitionsFor(checked.set),
+      transition: requested.transition ?? null,
       expected: Object.fromEntries(Object.keys(checked.set).map(key => [key, requested.expected[key] ?? null])),
       justification: requested.justification,
       digest: '',
@@ -672,11 +800,12 @@ export function createConfigurationService(deps: ServiceDependencies) {
     return transaction(async (client) => {
       await lockScope(client, row.scope, row.scope_id)
       if (await valuesChanged(client, row.scope, row.scope_id, row.expected)) throw new ConfigurationFailure('conflict', 'values-changed')
+      if (!await checkTransition(client, row, located, 'request')) throw new ConfigurationFailure('conflict', 'setting-changed')
       if (row.tenant_id && await hostTaken(client, row.tenant_id, row.set[HOST_NAMES])) throw new ConfigurationFailure('conflict', 'host-taken')
       await client.query(
-        `insert into ${s}."change" ("change_id", "scope", "scope_id", "tenant_id", "governing_group_id", "requester_id", "controlled_ids", "risk", "route", "required_approvals", "group_requirement", "owner_group_id", "set", "expected", "justification", "digest", "status", "requested_at", "expires_at", "applies_at", "held_until", "correlation_id")
-         values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, $15::jsonb, $16, $17, $18, $19, $20, $21, $22)`,
-        [row.change_id, row.scope, row.scope_id, row.tenant_id, row.governing_group_id, row.requester_id, JSON.stringify(row.controlled_ids), row.risk, row.route, row.required_approvals, row.group_requirement, row.owner_group_id, JSON.stringify(row.set), JSON.stringify(row.expected), JSON.stringify(row.justification), row.digest, row.status, row.requested_at, row.expires_at, row.applies_at, row.held_until, row.correlation_id],
+        `insert into ${s}."change" ("change_id", "scope", "scope_id", "tenant_id", "governing_group_id", "requester_id", "controlled_ids", "risk", "route", "required_approvals", "group_requirement", "owner_group_id", "set", "expected", "justification", "digest", "status", "requested_at", "expires_at", "applies_at", "held_until", "correlation_id", "definitions", "transition")
+         values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, $15::jsonb, $16, $17, $18, $19, $20, $21, $22, $23::jsonb, $24::jsonb)`,
+        [row.change_id, row.scope, row.scope_id, row.tenant_id, row.governing_group_id, row.requester_id, JSON.stringify(row.controlled_ids), row.risk, row.route, row.required_approvals, row.group_requirement, row.owner_group_id, JSON.stringify(row.set), JSON.stringify(row.expected), JSON.stringify(row.justification), row.digest, row.status, row.requested_at, row.expires_at, row.applies_at, row.held_until, row.correlation_id, JSON.stringify(row.definitions), row.transition ? JSON.stringify(row.transition) : null],
       )
       await emit(client, 'configuration.change-requested', {
         changeId: row.change_id,
@@ -781,14 +910,31 @@ export function createConfigurationService(deps: ServiceDependencies) {
     const located = await locate(input.target, subject.identityId)
     confine(located.tenantId, input.tenantId)
     await requireViewer(located, subject)
-    const stored = (await storedValues({ query }, [{ scope: located.scope, scopeId: located.scopeId }])).get(`${located.scope}:${located.scopeId}`)!
+    const ownEvidence = new Map<string, StoredEvidence>()
+    const stored = (await storedValues({ query }, [{ scope: located.scope, scopeId: located.scopeId }], false, ownEvidence)).get(`${located.scope}:${located.scopeId}`)!
     const declarations = describeDeclarations(located.scope)
     const where = located.scope === 'platform' ? {} : located.scope === 'tenant' ? { tenantId: located.scopeId } : located.scope === 'group' ? { groupId: located.scopeId } : { accountId: located.scopeId }
-    const inForce = await getConfiguration({ ...where, keys: declarations.map(declaration => declaration.key), visibility: 'members' }) ?? { values: {}, provenance: {} }
+    const inForce = await getConfiguration({ ...where, keys: declarations.map(declaration => declaration.key), visibility: 'members' }, true) ?? { values: {}, provenance: {}, revisions: {}, unavailableKeys: [] }
     for (const [key, value] of Object.entries(stored)) {
-      if (Object.hasOwn(inForce.values, key)) continue
+      if (Object.hasOwn(inForce.values, key) || inForce.unavailableKeys?.includes(key)) continue
+      // Server-only values at this exact authorised scope are readable here;
+      // never elevate visibility of inherited platform/tenant/group values.
+      const recorded = ownEvidence.get(`${located.scope}:${located.scopeId}:${key}`)!
+      const definition = configurationDefinition(deps.catalogue().get(key)!)
+      if (!recorded.valid || (recorded.definition && canonicalJson(recorded.definition) !== canonicalJson(definition))
+        || (!recorded.definition && definition.version !== 1)) {
+        inForce.unavailableKeys ??= []
+        inForce.unavailableKeys.push(key)
+        continue
+      }
+      const legacy = !recorded.definition || recorded.definition.owner === 'unassigned'
       inForce.values[key] = value
       inForce.provenance[key] = provenanceAt(located)
+      inForce.revisions[key] = {
+        definitionOwner: legacy ? null : definition.owner, definitionVersion: legacy ? null : definition.version,
+        revision: recorded.revision, effectiveAt: recorded.effectiveAt,
+        qualification: legacy ? 'legacy-unverified' : 'recorded',
+      }
     }
     const { rows } = await query(`select * from ${s}."change" where "scope" = $1 and "scope_id" = $2 and "status" in ('awaiting', 'delayed') order by "requested_at"`, [located.scope, located.scopeId])
     return {
@@ -797,7 +943,8 @@ export function createConfigurationService(deps: ServiceDependencies) {
       target: input.target,
       declarations,
       values: stored,
-      digests: Object.fromEntries(Object.entries(stored).map(([key, value]) => [key, valueDigest(value)!])),
+      digests: Object.fromEntries(Object.keys(stored).map(key => [key, valueDigest(ownEvidence.get(`${located.scope}:${located.scopeId}:${key}`)!.raw)!])),
+      storedRevisions: Object.fromEntries(Object.keys(stored).map(key => [key, ownEvidence.get(`${located.scope}:${located.scopeId}:${key}`)!.revision])),
       inForce,
       openChanges: await Promise.all((rows as unknown as ChangeRow[]).map(async row => view(row, await loadApprovals({ query }, row.change_id)))),
       closed: located.closed,
@@ -812,6 +959,8 @@ export function createConfigurationService(deps: ServiceDependencies) {
   function describeDeclarations(scope: ConfigurationScopeKind) {
     return [...deps.catalogue().values()].filter(declaration => declaration.scopes.includes(scope) && !declaration.locked).map(declaration => ({
       key: declaration.key,
+      owner: configurationDefinition(declaration).owner,
+      version: declaration.version ?? 1,
       risk: declaration.risk,
       visibility: declaration.visibility,
       sensitivity: declaration.sensitivity,
@@ -867,8 +1016,8 @@ export function createConfigurationService(deps: ServiceDependencies) {
     const located = await locate(input.target, subject.identityId)
     confine(located.tenantId, input.tenantId)
     await requireViewer(located, subject)
-    const { rows } = await query(`select "change_id", "key", "previous", "next", "applied_at" from ${s}."history" where "scope" = $1 and "scope_id" = $2 order by "sequence" desc limit $3`, [located.scope, located.scopeId, Math.min(Math.max(input.limit ?? 100, 1), 500)])
-    return rows.map(row => ({ changeId: row.change_id as string, key: row.key as string, previous: row.previous, next: row.next, appliedAt: (row.applied_at as Date).toISOString() }))
+    const { rows } = await query(`select "change_id", "key", "previous", "next", "applied_at", "previous_definition", "next_definition", "transition" from ${s}."history" where "scope" = $1 and "scope_id" = $2 order by "sequence" desc limit $3`, [located.scope, located.scopeId, Math.min(Math.max(input.limit ?? 100, 1), 500)])
+    return rows.map(row => ({ changeId: row.change_id as string, key: row.key as string, previous: row.previous, next: row.next, appliedAt: (row.applied_at as Date).toISOString(), previousDefinition: row.previous_definition, nextDefinition: row.next_definition, transition: row.transition }))
   }
 
   // ------------------------------------------------------------ operations

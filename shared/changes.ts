@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { correlationIdSchema, digestSchema, identifierSchema, instantSchema, reasonCodeSchema } from './identifiers'
-import type { ConfigurationRisk } from './settings'
+import type { ConfigurationDefinition, ConfigurationRisk } from './settings'
 import { settingKeySchema } from './settings'
 import { safeTextSchema } from './values'
 
@@ -43,12 +43,23 @@ export const justificationSchema = z.strictObject({
  * saw it (`null` when it had none). Values are checked against the catalogue
  * on the server.
  */
+export const configurationTransitionSchema = z.strictObject({
+  kind: z.enum(['definition-migration', 'rollback']),
+  key: settingKeySchema,
+  /** Exact currently stored revision; null only when the setting is absent. */
+  expectedRevision: identifierSchema.nullable(),
+  /** Rollback refers to the historical change whose previous value is restored. */
+  historyChangeId: identifierSchema.optional(),
+}).refine(value => (value.kind === 'rollback') === (value.historyChangeId !== undefined), 'invalid-transition')
+export type ConfigurationTransition = z.infer<typeof configurationTransitionSchema>
+
 export const configurationChangeRequestSchema = z.strictObject({
   target: changeTargetSchema,
   set: z.record(settingKeySchema, z.unknown()).refine(value => Object.keys(value).length >= 1 && Object.keys(value).length <= 50, 'empty-change'),
   expected: z.record(settingKeySchema, digestSchema.nullable()),
   justification: justificationSchema,
-}).refine(request => Object.keys(request.set).every(key => Object.hasOwn(request.expected, key)), 'expected-missing')
+  transition: configurationTransitionSchema.optional(),
+}).refine(request => Object.keys(request.set).every(key => Object.hasOwn(request.expected, key)), 'expected-missing').refine(request => !request.transition || (Object.keys(request.set).length === 1 && Object.hasOwn(request.set, request.transition.key)), 'invalid-transition')
 export type ConfigurationChangeRequest = z.infer<typeof configurationChangeRequestSchema>
 
 export const decisionSchema = z.enum(['approve', 'reject'])
@@ -105,6 +116,9 @@ export function canonicalJson(value: unknown): string {
 /** A pending change as answered to those who may see it. Values only for those who may decide or read the scope. */
 export interface ConfigurationChange {
   changeId: string
+  /** Null denotes a pre-versioning request. */
+  definitions?: Record<string, ConfigurationDefinition> | null
+  transition?: ConfigurationTransition | null
   target: ConfigurationChangeTarget
   governingGroupId: string
   tenantId: string | null
