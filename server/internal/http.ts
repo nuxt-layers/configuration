@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { H3Event } from 'h3'
-import { createError, defineEventHandler, getQuery, getRequestHeader, getRequestHost, getRequestURL, getRouterParam, isError, readBody } from 'h3'
+import { createError, defineEventHandler, getQuery, getRequestHeader, getRequestHost, getRequestURL, getRouterParam, readBody } from 'h3'
 import type { z } from 'zod'
 import type { ConfigurationChangeTarget, ConfigurationErrorCode, ConfigurationSubject } from '../../shared/contracts'
-import { CONFIGURATION_ERROR_STATUS, ConfigurationCompositionError, ConfigurationFailure, subjectSchema, UUID_PATTERN, UUID_V7_PATTERN } from '../../shared/contracts'
+import { CONFIGURATION_ERROR_CODES, CONFIGURATION_ERROR_STATUS, ConfigurationCompositionError, ConfigurationFailure, subjectSchema, UUID_PATTERN, UUID_V7_PATTERN } from '../../shared/contracts'
+import { normaliseConfigurationFailure } from './error-normalisation'
 import { useConfigurationSubjectResolver } from '../utils/configuration-composition'
 import { getConfigurationTenantForHost } from '../utils/configuration-server'
 
@@ -22,25 +23,46 @@ export const CORRELATION_HEADER = 'x-correlation-id'
 
 const CODE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
 
-export function configurationHttpError(code: ConfigurationErrorCode, reason?: string) {
-  const data: { code: ConfigurationErrorCode, messageKey: string, reason?: string } = { code, messageKey: `configuration.error.${code}` }
-  if (reason && (code === 'conflict' || code === 'validation-failed') && CODE.test(reason) && reason.length <= 64) data.reason = reason
-  return createError({ statusCode: CONFIGURATION_ERROR_STATUS[code], statusMessage: code, data })
+// Only this boundary's own errors may pass through without re-projection.
+const projectedErrors = new WeakSet<object>()
+function isConfigurationCode(value: unknown): value is ConfigurationErrorCode {
+  return typeof value === 'string' && (CONFIGURATION_ERROR_CODES as readonly string[]).includes(value)
 }
 
-/** Translates anything thrown inside a handler into a contract error. */
+export function configurationHttpError(code: ConfigurationErrorCode, reason?: string, raw?: unknown) {
+  const result = normaliseConfigurationFailure(raw, code)
+  const safeCode = isConfigurationCode(result.public.code) ? result.public.code : 'unavailable'
+  const data: { code: ConfigurationErrorCode, messageKey: string, reason?: string } = {
+    code: safeCode,
+    messageKey: result.resolution === 'recognised' ? result.public.messageKey : 'configuration.error.unavailable',
+  }
+  // Preserve the existing source-approved, bounded reason contract.
+  if (reason && (safeCode === 'conflict' || safeCode === 'validation-failed') && CODE.test(reason) && reason.length <= 64) data.reason = reason
+  const error = createError({ statusCode: CONFIGURATION_ERROR_STATUS[safeCode], statusMessage: safeCode, data })
+  projectedErrors.add(error)
+  return error
+}
+
+/** Translate failures at the source boundary; do not expose arbitrary H3 errors or raw exception text. */
 export function toHttpError(error: unknown) {
-  if (isError(error)) return error
-  if (error instanceof ConfigurationFailure) {
-    if (error.code === 'unavailable') console.error('[configuration] request failed:', error.message)
-    return configurationHttpError(error.code, error.reason)
+  if (typeof error === 'object' && error !== null && projectedErrors.has(error)) return error as ReturnType<typeof createError>
+  let code: ConfigurationErrorCode = 'unavailable'
+  let reason: string | undefined
+  try {
+    if (error instanceof ConfigurationFailure) {
+      const supplied = Object.getOwnPropertyDescriptor(error, 'code')?.value
+      if (isConfigurationCode(supplied)) {
+        code = supplied
+        const candidate = Object.getOwnPropertyDescriptor(error, 'reason')?.value
+        if (typeof candidate === 'string') reason = candidate
+      }
+    }
+  } catch { /* Hostile exception: keep the generic unavailable mapping. */ }
+  if (code === 'unavailable') {
+    // Transitional local diagnostic output; no raw exception, port, reason or stack.
+    console.error('[configuration] request failed:', normaliseConfigurationFailure(error, code).diagnostic)
   }
-  if (error instanceof ConfigurationCompositionError) {
-    console.error(`[configuration] ${error.message}`)
-    return configurationHttpError('unavailable')
-  }
-  console.error('[configuration] unexpected failure:', error instanceof Error ? error.name : 'unknown')
-  return configurationHttpError('unavailable')
+  return configurationHttpError(code, reason, error)
 }
 
 /** Wraps a handler so that every failure leaves as a contract error. */
