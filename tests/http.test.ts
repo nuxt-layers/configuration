@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import pg from 'pg'
 import type { EventHandler, H3Event } from 'h3'
 import { createApp, createRouter, defineEventHandler, getRequestHeader, toWebHandler } from 'h3'
@@ -18,7 +18,7 @@ import {
   provideConfigurationSubjectResolver,
   provideConfigurationTenants,
 } from '../server/utils/configuration-composition'
-import { createTestDatabase, hasDatabase, requireDatabaseInCi } from './support/database'
+import { createTestDatabase, hasDatabase, requireDatabaseInCi, testSchema, quotedTestSchema } from './support/database'
 import { toPosix } from './support/paths'
 import { id, World } from './support/world'
 import { clockPresentationDeclarations, toClockPresentationPreferences } from '../examples/clock-preferences'
@@ -43,7 +43,7 @@ function endpointFiles(directory: string = API): { file: string, method: string,
 
 describe.skipIf(!hasDatabase)('the /api/configuration endpoints', () => {
   let pool: pg.Pool
-  let drop: () => Promise<void>
+  let database: Awaited<ReturnType<typeof createTestDatabase>>
   let handler: (request: Request) => Promise<Response>
   let world: World
   let resolverFails = false
@@ -71,22 +71,21 @@ describe.skipIf(!hasDatabase)('the /api/configuration endpoints', () => {
 
   async function seed(scope: 'platform' | 'tenant' | 'group', scopeId: string, tenantId: string | null, values: Record<string, unknown>) {
     for (const [key, value] of Object.entries(values)) {
-      await pool.query(`insert into "configuration"."value" ("scope", "scope_id", "tenant_id", "key", "value", "change_id", "updated_at") values ($1, $2, $3, $4, $5::jsonb, $6, now())`, [scope, scopeId, tenantId, key, JSON.stringify(value), id()])
+      await pool.query(`insert into ${quotedTestSchema}."value" ("scope", "scope_id", "tenant_id", "key", "value", "change_id", "updated_at") values ($1, $2, $3, $4, $5::jsonb, $6, now())`, [scope, scopeId, tenantId, key, JSON.stringify(value), id()])
     }
   }
 
   beforeAll(async () => {
-    const database = await createTestDatabase()
-    drop = database.drop
-    pool = new pg.Pool({ connectionString: database.url })
-    await runConfigurationMigrations(pool, 'configuration')
+    database = await createTestDatabase()
+    pool = database.pool
+    await runConfigurationMigrations(database.migration, testSchema, database.runtimeRole)
     const app = createApp()
     const router = createRouter()
     app.use(defineEventHandler((event) => {
       if (originRejected(event)) throw configurationHttpError('forbidden')
     }))
     for (const endpoint of endpointFiles()) {
-      const module = await import(endpoint.file) as { default: EventHandler }
+      const module = await import(pathToFileURL(endpoint.file).href) as { default: EventHandler }
       router[endpoint.method as 'get' | 'post'](endpoint.route, module.default)
     }
     app.use(router)
@@ -95,12 +94,11 @@ describe.skipIf(!hasDatabase)('the /api/configuration endpoints', () => {
 
   afterAll(async () => {
     clearConfigurationComposition()
-    await pool?.end()
-    await drop?.()
+    await database?.drop()
   })
 
   beforeEach(async () => {
-    await pool.query('truncate "configuration"."value", "configuration"."change", "configuration"."approval", "configuration"."history", "configuration"."outbox"')
+    await database.reset()
     clearConfigurationComposition()
     resolverFails = false
     world = new World()
@@ -110,7 +108,7 @@ describe.skipIf(!hasDatabase)('the /api/configuration endpoints', () => {
     teamA = world.group(tenantA, rootA)
     rootB = world.group(tenantB)
     world.risks.set(TENANT, 'high')
-    provideConfigurationDatabase({ dialect: 'postgres', pool })
+    provideConfigurationDatabase({ dialect: 'postgres', pool, schema: testSchema })
     provideConfigurationDirectory(world.directory)
     provideConfigurationTenants(world.tenantPort)
     provideConfigurationGovernance(world.governance)
@@ -220,7 +218,7 @@ describe.skipIf(!hasDatabase)('the /api/configuration endpoints', () => {
     world.grant(dave, TENANT, rootB)
     world.grant(carol, TENANT, rootB)
     world.grant(dave, 'configuration.settings:view', rootB)
-    await pool.query(`delete from "configuration"."value" where "key" = 'site.host-names' and "scope_id" = $1`, [tenantB])
+    await pool.query(`delete from ${quotedTestSchema}."value" where "key" = 'site.host-names' and "scope_id" = $1`, [tenantB])
     const admin = await call('GET', `http://platform.test/api/configuration/admin?scope=tenant&tenantId=${tenantB}&governingGroupId=${rootB}`, { as: dave })
     expect(admin.status).toBe(200)
     const claim = await call('POST', 'http://platform.test/api/configuration/changes', {
@@ -259,7 +257,7 @@ describe.skipIf(!hasDatabase)('the /api/configuration endpoints', () => {
     await seed('tenant', tenantA, tenantA, { 'clock.locale': 'fr-FR' })
     await seed('group', teamA, tenantA, { 'clock.date-pattern': 'yyyy-MM-dd' })
     await pool.query(
-      `insert into "configuration"."value" ("scope", "scope_id", "tenant_id", "key", "value", "change_id", "updated_at") values ('account', $1, null, 'clock.locale', $2::jsonb, $3, now())`,
+      `insert into ${quotedTestSchema}."value" ("scope", "scope_id", "tenant_id", "key", "value", "change_id", "updated_at") values ('account', $1, null, 'clock.locale', $2::jsonb, $3, now())`,
       [alice, JSON.stringify('cy-GB'), id()],
     )
 
