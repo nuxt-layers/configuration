@@ -195,6 +195,9 @@ importers:
       '@axe-core/playwright':
         specifier: ^4.13.0
         version: 4.14.0(playwright-core@1.65.1)
+      '@nuxt-layers/error-normalisation':
+        specifier: github:nuxt-layers/error-normalisation#313246a8dad9ebba384c5ff720d88ffff6e4ce49
+        version: https://codeload.github.com/nuxt-layers/error-normalisation/tar.gz/313246a8dad9ebba384c5ff720d88ffff6e4ce49
       '@nuxt-layers/theme-manager':
         specifier: github:nuxt-layers/theme-manager#master
         version: https://codeload.github.com/nuxt-layers/theme-manager/tar.gz/1333f2ee1734d741acb088ec24a69125848c1527
@@ -623,6 +626,11 @@ packages:
   '@nodelib/fs.walk@1.2.8':
     resolution: {integrity: sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg==}
     engines: {node: '>= 8'}
+
+  '@nuxt-layers/error-normalisation@https://codeload.github.com/nuxt-layers/error-normalisation/tar.gz/313246a8dad9ebba384c5ff720d88ffff6e4ce49':
+    resolution: {gitHosted: true, integrity: sha512-0/Xi3+xl2s2/C5gEzYJJY04Tty62OJfjPclOR6Lhm7aadpW3bAsv/0TGMkbJnlSqQyfdm0oda5uXg/3kgTjKEA==, tarball: https://codeload.github.com/nuxt-layers/error-normalisation/tar.gz/313246a8dad9ebba384c5ff720d88ffff6e4ce49}
+    version: 0.1.0
+    engines: {node: '>=26', pnpm: '>=12.25.1'}
 
   '@nuxt-layers/theme-manager@https://codeload.github.com/nuxt-layers/theme-manager/tar.gz/1333f2ee1734d741acb088ec24a69125848c1527':
     resolution: {gitHosted: true, tarball: https://codeload.github.com/nuxt-layers/theme-manager/tar.gz/1333f2ee1734d741acb088ec24a69125848c1527}
@@ -3781,6 +3789,8 @@ snapshots:
     dependencies:
       '@nodelib/fs.scandir': 2.1.5
       fastq: 1.20.3
+
+  '@nuxt-layers/error-normalisation@https://codeload.github.com/nuxt-layers/error-normalisation/tar.gz/313246a8dad9ebba384c5ff720d88ffff6e4ce49': {}
 
   '@nuxt-layers/theme-manager@https://codeload.github.com/nuxt-layers/theme-manager/tar.gz/1333f2ee1734d741acb088ec24a69125848c1527': {}
 
