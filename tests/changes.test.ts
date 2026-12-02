@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { buildConfigurationCatalogue, CONFIGURATION_SETTINGS, ConfigurationFailure, configurationEventSchema, defineConfigurationSetting } from '../shared/contracts'
 import { runConfigurationMigrations } from '../server/database/migrations'
 import { createConfigurationService, valueDigest } from '../server/internal/service'
-import { createTestDatabase, hasDatabase, requireDatabaseInCi } from './support/database'
+import { createTestDatabase, hasDatabase, requireDatabaseInCi, testSchema, quotedTestSchema } from './support/database'
 import { correlation, id, person, World } from './support/world'
 
 requireDatabaseInCi()
@@ -54,7 +54,7 @@ describe.skipIf(!hasDatabase)('Pending changes and approvals (PostgreSQL)', () =
     if (!expected) {
       expected = {}
       const scope = target.scope === 'platform' ? ['platform', ''] : target.scope === 'tenant' ? ['tenant', target.tenantId] : target.scope === 'account' ? ['account', subject] : ['group', target.groupId]
-      const { rows } = await pool.query(`select "key", "value" from "configuration"."value" where "scope" = $1 and "scope_id" = $2`, scope)
+      const { rows } = await pool.query(`select "key", "value" from ${quotedTestSchema}."value" where "scope" = $1 and "scope_id" = $2`, scope)
       for (const key of Object.keys(set)) expected[key] = valueDigest(rows.find(row => row.key === key)?.value)
     }
     return service.changes.request({
@@ -68,7 +68,7 @@ describe.skipIf(!hasDatabase)('Pending changes and approvals (PostgreSQL)', () =
     service.changes.decide({ subject: at(subject), changeId: change.changeId, changeDigest: digest, decision: 'approve', correlationId: correlation() })
 
   async function events(): Promise<ConfigurationEvent[]> {
-    const { rows } = await pool.query(`select "event" from "configuration"."outbox" order by "sequence"`)
+    const { rows } = await pool.query(`select "event" from ${quotedTestSchema}."outbox" order by "sequence"`)
     return rows.map(row => configurationEventSchema.parse(row.event))
   }
 
@@ -76,17 +76,16 @@ describe.skipIf(!hasDatabase)('Pending changes and approvals (PostgreSQL)', () =
 
   beforeAll(async () => {
     database = await createTestDatabase()
-    pool = new pg.Pool({ connectionString: database.url, max: 4 })
-    await runConfigurationMigrations(pool, 'configuration')
+    pool = database.pool
+    await runConfigurationMigrations(database.migration, testSchema, database.runtimeRole)
   })
 
   afterAll(async () => {
-    await pool?.end()
     await database?.drop()
   })
 
   beforeEach(async () => {
-    await pool.query('truncate "configuration"."value", "configuration"."change", "configuration"."approval", "configuration"."history", "configuration"."outbox"')
+    await database.reset()
     world = new World()
     hostSettings = HOST_SETTINGS
     time = new Date('2026-10-20T12:00:00Z')
@@ -99,7 +98,7 @@ describe.skipIf(!hasDatabase)('Pending changes and approvals (PostgreSQL)', () =
     world.risks.set(GROUP, 'medium')
     service = createConfigurationService({
       pool,
-      schema: 'configuration',
+      schema: testSchema,
       catalogue: () => buildConfigurationCatalogue(CONFIGURATION_SETTINGS, hostSettings),
       deployment: () => ({}),
       directory: () => world.directory,
@@ -119,7 +118,7 @@ describe.skipIf(!hasDatabase)('Pending changes and approvals (PostgreSQL)', () =
     const answer = await service.getConfiguration({ groupId: child, visibility: 'public' })
     expect(answer!.values['site.tagline']).toBe('Making widgets since 1999')
     expect(answer!.provenance['site.tagline']).toEqual({ source: 'group', groupId: child })
-    const { rows } = await pool.query(`select "key", "possibly_personal" from "configuration"."history" order by "key"`)
+    const { rows } = await pool.query(`select "key", "possibly_personal" from ${quotedTestSchema}."history" order by "key"`)
     expect(rows).toEqual([{ key: 'contact.general', possibly_personal: true }, { key: 'site.tagline', possibly_personal: false }])
     const outbox = JSON.stringify(await events())
     expect(outbox).not.toContain('widgets')
@@ -130,14 +129,14 @@ describe.skipIf(!hasDatabase)('Pending changes and approvals (PostgreSQL)', () =
   it('records immutable definition evidence with applied values and history', async () => {
     world.grant(alice, GROUP, child)
     const change = await request(alice, groupTarget(child), { 'site.tagline': 'Version evidence' })
-    const { rows: [value] } = await pool.query('select definition from "configuration"."value" where change_id = $1', [change.changeId])
-    const { rows: [history] } = await pool.query('select previous_definition, next_definition from "configuration"."history" where change_id = $1', [change.changeId])
+    const { rows: [value] } = await pool.query(`select definition from ${quotedTestSchema}."value" where change_id = $1`, [change.changeId])
+    const { rows: [history] } = await pool.query(`select previous_definition, next_definition from ${quotedTestSchema}."history" where change_id = $1`, [change.changeId])
     expect(value.definition).toMatchObject({ owner: 'configuration', version: 1 })
     expect(history.previous_definition).toBeNull()
     expect(history.next_definition).toEqual(value.definition)
     const answer = await service.getConfiguration({ groupId: child, visibility: 'public' })
     expect(answer!.revisions['site.tagline']).toEqual({ definitionOwner: 'configuration', definitionVersion: 1, revision: change.changeId, effectiveAt: time.toISOString(), qualification: 'recorded' })
-    await pool.query('update "configuration"."value" set definition = $1::jsonb where change_id = $2', ['{}', change.changeId])
+    await pool.query(`update ${quotedTestSchema}."value" set definition = $1::jsonb where change_id = $2`, ['{}', change.changeId])
     expect(await fail(service.getConfiguration({ groupId: child, visibility: 'public' }))).toEqual({ code: 'unavailable', reason: 'definition-incompatible' })
   })
 
@@ -197,7 +196,7 @@ describe.skipIf(!hasDatabase)('Pending changes and approvals (PostgreSQL)', () =
     world.grant(alice, GROUP, child)
     world.grant(bob, GROUP, child)
     const change = await request(alice, groupTarget(child), { 'organisation.legal-name': 'Example Ltd' })
-    await pool.query('update "configuration"."change" set definitions = $1::jsonb where change_id = $2', ['{}', change.changeId])
+    await pool.query(`update ${quotedTestSchema}."change" set definitions = $1::jsonb where change_id = $2`, ['{}', change.changeId])
     expect(await fail(approve(bob, change))).toEqual({ code: 'conflict', reason: 'change-differs' })
   })
 
@@ -230,7 +229,7 @@ describe.skipIf(!hasDatabase)('Pending changes and approvals (PostgreSQL)', () =
     world.grant(alice, GROUP, child)
     world.grant(bob, GROUP, child)
     const change = await request(alice, groupTarget(child), { 'organisation.legal-name': 'Acme Widgets Ltd' })
-    await pool.query(`update "configuration"."change" set "set" = '{"organisation.legal-name": "Evil Ltd"}' where "change_id" = $1`, [change.changeId])
+    await pool.query(`update ${quotedTestSchema}."change" set "set" = '{"organisation.legal-name": "Evil Ltd"}' where "change_id" = $1`, [change.changeId])
     expect(await fail(approve(bob, change))).toEqual({ code: 'conflict', reason: 'change-differs' })
   })
 
@@ -417,11 +416,11 @@ describe.skipIf(!hasDatabase)('Pending changes and approvals (PostgreSQL)', () =
     await request(alice, groupTarget(child), { 'site.tagline': 'Child' })
     await request(alice, groupTarget(root), { 'site.tagline': 'Root' })
     await service.disposeGroup({ groupId: child, correlationId: correlation() })
-    const count = async () => (await pool.query(`select count(*)::int as n from "configuration"."value"`)).rows[0].n
+    const count = async () => (await pool.query(`select count(*)::int as n from ${quotedTestSchema}."value"`)).rows[0].n
     expect(await count()).toBe(1)
     await service.disposeTenant({ tenantId, correlationId: correlation() })
     expect(await count()).toBe(0)
-    expect((await pool.query(`select count(*)::int as n from "configuration"."history"`)).rows[0].n).toBe(0)
+    expect((await pool.query(`select count(*)::int as n from ${quotedTestSchema}."history"`)).rows[0].n).toBe(0)
     expect((await events()).filter(event => event.type === 'configuration.reset')).toHaveLength(2)
   })
 
@@ -556,7 +555,7 @@ describe.skipIf(!hasDatabase)('Pending changes and approvals (PostgreSQL)', () =
   it('deletes possibly-personal history and decided changes past the retention period, and nothing else', async () => {
     const short = createConfigurationService({
       pool,
-      schema: 'configuration',
+      schema: testSchema,
       catalogue: () => buildConfigurationCatalogue(CONFIGURATION_SETTINGS, HOST_SETTINGS),
       deployment: () => ({}),
       directory: () => world.directory,
@@ -577,11 +576,11 @@ describe.skipIf(!hasDatabase)('Pending changes and approvals (PostgreSQL)', () =
     // The applied change goes; the one that expired was decided only on day 29, so it stays its 30 days.
     const run = await short.runMaintenance()
     expect(run.retention).toEqual({ history: 1, changes: 1 })
-    const { rows } = await pool.query(`select "key" from "configuration"."history"`)
+    const { rows } = await pool.query(`select "key" from ${quotedTestSchema}."history"`)
     expect(rows.map(row => row.key)).toEqual(['site.tagline'])
     expect((await short.getConfiguration({ groupId: child, visibility: 'public' }))!.values['contact.general']).toEqual({ email: 'hello@example.org' })
     expect((await events()).at(-1)).toMatchObject({ type: 'configuration.retention-applied', data: { history: 1, changes: 1 } })
-    const { rows: kept } = await pool.query(`select "status" from "configuration"."change" where "change_id" = $1`, [open.changeId])
+    const { rows: kept } = await pool.query(`select "status" from ${quotedTestSchema}."change" where "change_id" = $1`, [open.changeId])
     expect(kept).toEqual([{ status: 'expired' }])
   })
 
