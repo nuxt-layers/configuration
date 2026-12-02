@@ -141,7 +141,7 @@ async function createDisposableFixture(): Promise<Fixture> {
   try {
     await admin.query('create database "' + name + '"')
     databaseCreated = true
-    await admin.query('create role "' + role + '" login password ' + "'" + password + "'")
+    await admin.query('create role "' + role + '" login nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls password ' + "'" + password + "'")
     roleCreated = true
   } catch (error) {
     await cleanup()
