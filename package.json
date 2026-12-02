@@ -36,7 +36,8 @@
     "test:e2e": "pnpm build:playground && playwright test"
   },
   "dependencies": {
-    "zod": "^4.6.5"
+    "zod": "^4.6.5",
+    "@nuxt-layers/error-normalisation": "github:nuxt-layers/error-normalisation#313246a8dad9ebba384c5ff720d88ffff6e4ce49"
   },
   "peerDependencies": {
     "nuxt": "^4.5.0",
