@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { buildConfigurationCatalogue, CONFIGURATION_SETTINGS, ConfigurationFailure } from '../shared/contracts'
 import { runConfigurationMigrations } from '../server/database/migrations'
 import { createConfigurationService } from '../server/internal/service'
-import { createTestDatabase, hasDatabase, requireDatabaseInCi } from './support/database'
+import { createTestDatabase, hasDatabase, requireDatabaseInCi, testSchema, quotedTestSchema } from './support/database'
 import { correlation, id, person, World } from './support/world'
 
 requireDatabaseInCi()
@@ -19,7 +19,7 @@ describe.skipIf(!hasDatabase)('Identity\'s events: tenant states and disposal (P
   const alice = id()
 
   const event = (type: string, data: Record<string, unknown>, eventId = id()) => ({ eventId, type, occurredAt: new Date().toISOString(), correlationId: correlation(), actorId: null, data })
-  const count = async (table: string) => (await pool.query(`select count(*)::int as n from "configuration"."${table}"`)).rows[0].n as number
+  const count = async (table: string) => (await pool.query(`select count(*)::int as n from ${quotedTestSchema}."${table}"`)).rows[0].n as number
   const tagline = (groupId: string) => service.changes.request({
     subject: person(alice, new Date()),
     request: { target: { scope: 'group', groupId }, set: { 'site.tagline': 'x' }, expected: { 'site.tagline': null }, justification: { reasonCode: 'update' } },
@@ -28,17 +28,16 @@ describe.skipIf(!hasDatabase)('Identity\'s events: tenant states and disposal (P
 
   beforeAll(async () => {
     database = await createTestDatabase()
-    pool = new pg.Pool({ connectionString: database.url, max: 4 })
-    await runConfigurationMigrations(pool, 'configuration')
+    pool = database.pool
+    await runConfigurationMigrations(database.migration, testSchema, database.runtimeRole)
   })
 
   afterAll(async () => {
-    await pool?.end()
     await database?.drop()
   })
 
   beforeEach(async () => {
-    await pool.query('truncate "configuration"."value", "configuration"."change", "configuration"."approval", "configuration"."history", "configuration"."outbox", "configuration"."tenant", "configuration"."processed_event"')
+    await database.reset()
     world = new World()
     tenantId = world.tenant()
     root = world.group(tenantId)
@@ -47,7 +46,7 @@ describe.skipIf(!hasDatabase)('Identity\'s events: tenant states and disposal (P
     world.grant(alice, 'configuration.group-settings:manage', root)
     service = createConfigurationService({
       pool,
-      schema: 'configuration',
+      schema: testSchema,
       catalogue: () => buildConfigurationCatalogue(CONFIGURATION_SETTINGS),
       deployment: () => ({}),
       directory: () => world.directory,
