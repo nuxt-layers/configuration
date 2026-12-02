@@ -40,7 +40,8 @@
   },
   "peerDependencies": {
     "nuxt": "^4.5.0",
-    "vue": "^3.5.0"
+    "vue": "^3.5.0",
+    "@nuxt-layers/error-normalisation": "0.1.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
@@ -57,7 +58,8 @@
     "vitest": "^5.0.3",
     "vue-tsc": "3.3.14",
     "vue": "3.5.46",
-    "vue-router": "5.6.0"
+    "vue-router": "5.6.0",
+    "@nuxt-layers/error-normalisation": "github:nuxt-layers/error-normalisation#313246a8dad9ebba384c5ff720d88ffff6e4ce49"
   },
   "packageManager": "pnpm@12.25.1",
   "engines": {

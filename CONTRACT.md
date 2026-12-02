@@ -4,6 +4,8 @@ Configuration 0.0.0 (contract version 1). Compose using the public startup opera
 
 ## Install
 
+Declare `@nuxt-layers/error-normalisation` directly in the consuming host's dependencies using the accepted Git commit (currently `github:nuxt-layers/error-normalisation#313246a8dad9ebba384c5ff720d88ffff6e4ce49`, package version `0.1.0`). It is a required peer of this artefact, not an implicit transitive Git dependency. Standalone development uses the same pinned dev dependency. Keep pnpm's `blockExoticSubdeps` and frozen-lockfile checks enabled.
+
 ```json
 "@nuxt-layers/configuration": "github:nuxt-layers/configuration#master"
 ```
