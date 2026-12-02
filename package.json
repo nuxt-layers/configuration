@@ -23,6 +23,7 @@
     "LICENSE",
     "app",
     "modules",
+    "public",
     "tailwind.css"
   ],
   "scripts": {
