@@ -1,3 +1,4 @@
 /* Host stylesheet: Theme Manager's semantic vocabulary plus the layer's sources. */
 @import "@nuxt-layers/theme-manager/presentation.css";
 @import "../../../../tailwind.css";
+@import "@nuxt-layers/ui/tailwind.css";

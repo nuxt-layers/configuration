@@ -139,6 +139,7 @@ test('builds forms for structured settings, and explains a refused value in word
   await social.getByLabel('Web address').fill('javascript:alert(1)')
   await social.getByRole('button', { name: 'Save' }).click()
   await expect(social.getByRole('alert')).toHaveText('Enter an https address or a path on this site starting with /.')
+  await expect(social.getByRole('alert')).toBeFocused()
   await expectAccessible(page)
   await social.getByLabel('Web address').fill('https://mastodon.social/@acme')
   await social.getByRole('button', { name: 'Save' }).click()

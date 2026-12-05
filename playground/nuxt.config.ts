@@ -1,7 +1,7 @@
 // Composition harness: proves the layer composes in a host, with Theme
 // Manager as a peer. Not published.
 export default defineNuxtConfig({
-  extends: ['..', '@nuxt-layers/theme-manager'],
+  extends: ['..', '@nuxt-layers/theme-manager', '@nuxt-layers/ui'],
   // Nuxt's serial builders add the legacy option after assembling Vite configuration.
   // Vite's mutable config hook runs before resolution and deprecation diagnostics.
   vite: {
