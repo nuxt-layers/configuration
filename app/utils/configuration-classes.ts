@@ -31,20 +31,20 @@ export const configurationClasses = {
   row: 'flex min-w-0 flex-wrap items-center gap-step-sm',
   label: 'block text-sm font-medium text-pen-base-default',
   input: `mt-1 block min-h-[44px] min-w-0 w-full rounded-md border border-edge-input-default bg-fill-input-default px-3 py-2 text-base text-pen-input-default aria-[invalid=true]:border-edge-error-default ${focus}`,
-  fieldset: 'flex flex-col gap-4',
-  legend: 'text-base font-semibold text-pen-base-default',
+  fieldset: 'flex min-w-0 flex-col gap-step-md',
+  legend: 'min-w-0 wrap-anywhere text-base font-semibold text-pen-base-default',
   checkbox: `size-6 shrink-0 rounded-sm border border-edge-input-default bg-fill-input-default text-pen-input-default ${focus}`,
   // A field's own problem: an error surface of its own, under the field.
   fieldError: 'mt-1 rounded-sm border border-edge-error-default bg-fill-error-default px-2 py-1 text-sm text-pen-error-default',
   radio: `size-6 shrink-0 rounded-full border border-edge-input-default bg-fill-input-default text-pen-input-default ${focus}`,
   hint: 'mt-1 text-sm text-pen-muted-default',
   link: `${linkSurface} ${focus}`,
-  // A link standing on its own line: at least 24px tall (WCAG 2.2 target size).
+  // A standalone link uses the preferred 44 CSS px touch target.
   actionLink: `inline-flex min-h-[44px] max-w-full items-center wrap-anywhere ${linkSurface} ${focus}`,
   list: 'flex flex-col divide-y divide-edge-base-default',
   listItem: 'min-w-0 py-step-md',
-  definitions: '@container/definition grid min-w-0 grid-cols-1 gap-step-sm',
-  term: 'text-sm font-medium text-pen-muted-default',
+  definitions: 'grid min-w-0 grid-cols-1 gap-step-sm @min-[40rem]/workspace:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]',
+  term: 'min-w-0 wrap-anywhere text-sm font-medium text-pen-muted-default',
   definition: 'min-w-0 wrap-anywhere text-base text-pen-base-default',
   code: 'font-mono text-sm break-all text-pen-base-default',
 } as const

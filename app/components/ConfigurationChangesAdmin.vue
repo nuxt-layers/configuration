@@ -56,12 +56,12 @@ async function withdraw(change: ConfigurationChange) {
     <ConfigurationAlert v-if="notice" tone="success" :focus-on-mount="false">{{ notice }}</ConfigurationAlert>
     <template v-if="view && !failure">
       <p v-if="view.openChanges.length === 0" :class="configurationClasses.text">{{ text('configuration.admin.no-changes') }}</p>
-      <ul :class="configurationClasses.list">
+      <ul v-else :class="configurationClasses.list">
         <li v-for="change in view.openChanges" :key="change.changeId" :class="configurationClasses.listItem">
           <UiSurface as="article" :labelled-by="`change-${change.changeId}`" :class="configurationClasses.stack" class="w-full min-w-0">
             <div :class="configurationClasses.row">
               <h2 :id="`change-${change.changeId}`" :class="configurationClasses.legend">{{ change.keys.map(labelOf).join(', ') }}</h2>
-              <UiBadge>{{ text(`configuration.admin.risk.${change.risk}`) }}</UiBadge>
+              <UiBadge :tone="change.risk === 'critical' ? 'error' : change.risk === 'high' ? 'warning' : 'neutral'">{{ text(`configuration.admin.risk.${change.risk}`) }}</UiBadge>
             </div>
             <p :class="configurationClasses.muted">{{ text('configuration.change.requested', { time: time(change.requestedAt) }) }} · {{ text(`configuration.reason-code.${change.justification.reasonCode}`) }}<template v-if="change.justification.reference"> · {{ change.justification.reference }}</template></p>
             <p :class="configurationClasses.text">{{ routeText(change) }}</p>

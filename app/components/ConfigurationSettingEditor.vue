@@ -117,8 +117,8 @@ const clear = () => send(null)
       <div class="min-w-0 space-y-step-xs">
         <div :class="configurationClasses.row">
           <h2 :id="`${domId}-label`" :class="configurationClasses.legend">{{ label }}</h2>
-          <UiBadge :tone="declaration.risk === 'critical' ? 'error' : declaration.risk === 'high' ? 'warning' : 'neutral'">{{ text(scope.scope === 'account' ? `configuration.admin.account-risk.${declaration.risk}` : `configuration.admin.risk.${declaration.risk}`) }}</UiBadge>
-          <UiBadge v-if="pending" tone="warning">{{ text('configuration.admin.pending') }}</UiBadge>
+          <UiBadge class="wrap-anywhere" :tone="declaration.risk === 'critical' ? 'error' : declaration.risk === 'high' ? 'warning' : 'neutral'">{{ text(scope.scope === 'account' ? `configuration.admin.account-risk.${declaration.risk}` : `configuration.admin.risk.${declaration.risk}`) }}</UiBadge>
+          <UiBadge v-if="pending" class="wrap-anywhere" tone="warning">{{ text('configuration.admin.pending') }}</UiBadge>
         </div>
         <p :class="configurationClasses.text" class="font-medium">{{ summariseConfigurationValue(inForce) || text('configuration.admin.not-set') }}</p>
         <div :class="configurationClasses.muted" class="flex flex-wrap gap-x-step-sm gap-y-step-xs">

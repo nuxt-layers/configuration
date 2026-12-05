@@ -28,7 +28,7 @@ function show() {
       <legend :class="configurationClasses.legend">{{ text('configuration.admin.choose-scope') }}</legend>
       <div v-for="option in ['account', 'group', 'tenant', 'platform']" :key="option" :class="configurationClasses.row">
         <input :id="`configuration-scope-${option}`" v-model="scope" type="radio" name="scope" :value="option" :class="configurationClasses.radio">
-        <label :for="`configuration-scope-${option}`" :class="configurationClasses.label">{{ text(`configuration.admin.scope.${option}`) }}</label>
+        <label :for="`configuration-scope-${option}`" :class="configurationClasses.label" class="inline-flex min-h-[44px] items-center">{{ text(`configuration.admin.scope.${option}`) }}</label>
       </div>
     </fieldset>
     <div v-if="scope === 'group'">

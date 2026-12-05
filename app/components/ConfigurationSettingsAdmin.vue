@@ -35,7 +35,6 @@ const currentCategory = computed({
   set: value => { category.value = value; search.value = '' },
 })
 watch(categories, items => { if (!items.some(item => item.key === category.value)) category.value = 'all' })
-const visibleKeys = computed(() => new Set(filtered.value.map(item => item.key)))
 const filtered = computed(() => {
   const term = search.value.trim().toLowerCase()
   return (view.value?.declarations ?? []).filter((declaration) => {
@@ -44,6 +43,7 @@ const filtered = computed(() => {
     return term ? key.toLowerCase().includes(term) || label.toLowerCase().includes(term) : category.value === 'all' || configurationCategory(key) === category.value
   })
 })
+const visibleKeys = computed(() => new Set(filtered.value.map(item => item.key)))
 const failure = computed(() => error.value ? action.messageFor(configurationErrorOf(error.value)) : null)
 const unauthenticated = computed(() => configurationErrorOf(error.value)?.code === 'unauthenticated')
 </script>

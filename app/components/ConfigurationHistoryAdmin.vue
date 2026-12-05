@@ -14,6 +14,7 @@ const failure = computed(() => error.value ? action.messageFor(configurationErro
 const selected = ref<{ entry: ConfigurationHistoryEntry, view: ConfigurationScopeView, scope: ConfigurationAdminScope } | null>(null)
 const reference = ref('')
 const search = ref('')
+const labelOf = (key: string) => hasConfigurationMessage(`configuration.setting.${key}`) ? text(`configuration.setting.${key}`) : key
 const filteredEntries = computed(() => {
   const term = search.value.trim().toLowerCase()
   return (entries.value ?? []).filter(entry => !term || entry.key.toLowerCase().includes(term) || labelOf(entry.key).toLowerCase().includes(term))
@@ -27,7 +28,6 @@ async function cancelReview() {
   reviewTrigger.value?.focus()
 }
 const notice = ref<string | null>(null)
-const labelOf = (key: string) => hasConfigurationMessage(`configuration.setting.${key}`) ? text(`configuration.setting.${key}`) : key
 
 watch(() => JSON.stringify(props.scope), () => { selected.value = null; notice.value = null; reference.value = '' })
 
@@ -74,6 +74,8 @@ async function rollback() {
   }
   notice.value = text(change.status === 'applied' ? 'configuration.history.rollback-applied' : 'configuration.history.rollback-requested')
   await refresh()
+  await nextTick()
+  reviewTrigger.value?.focus()
 }
 </script>
 
@@ -99,7 +101,7 @@ async function rollback() {
       <UiInput class="min-h-[44px]!" id="configuration-rollback-reference" v-model="reference" maxlength="200" />
       <div :class="configurationClasses.row">
         <UiButton touch-target type="submit" variant="primary" :disabled="action.disabled.value">{{ text('configuration.history.rollback-submit') }}</UiButton>
-        <UiButton touch-target type="button" variant="secondary"  :disabled="action.pending.value" @click="cancelReview">{{ text('configuration.common.cancel') }}</UiButton>
+        <UiButton touch-target type="button" variant="secondary" :disabled="action.pending.value" @click="cancelReview">{{ text('configuration.common.cancel') }}</UiButton>
       </div>
     </form></UiSurface>
     <p v-if="status === 'pending'" role="status">{{ text('configuration.common.loading') }}</p>
