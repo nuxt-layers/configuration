@@ -42,7 +42,7 @@ const unauthenticated = computed(() => configurationErrorOf(error.value)?.code =
       </p>
       <div v-if="view.declarations.length">
         <label for="configuration-setting-search" :class="configurationClasses.label">{{ text('configuration.admin.search') }}</label>
-        <input id="configuration-setting-search" v-model="search" type="search" :class="configurationClasses.input">
+        <UiInput id="configuration-setting-search" v-model="search" type="search" />
         <p role="status" :class="configurationClasses.hint">{{ text('configuration.admin.search-results', { count: filtered.length, total: view.declarations.length }) }}</p>
       </div>
       <p v-if="view.declarations.length === 0">{{ text('configuration.admin.no-settings') }}</p>

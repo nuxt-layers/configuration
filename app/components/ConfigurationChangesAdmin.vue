@@ -61,7 +61,7 @@ async function withdraw(change: ConfigurationChange) {
           <article :aria-labelledby="`change-${change.changeId}`" :class="configurationClasses.stack" class="w-full">
             <div :class="configurationClasses.row">
               <h2 :id="`change-${change.changeId}`" :class="configurationClasses.legend">{{ change.keys.map(labelOf).join(', ') }}</h2>
-              <span :class="configurationClasses.badge">{{ text(`configuration.admin.risk.${change.risk}`) }}</span>
+              <UiBadge>{{ text(`configuration.admin.risk.${change.risk}`) }}</UiBadge>
             </div>
             <p :class="configurationClasses.muted">{{ text('configuration.change.requested', { time: time(change.requestedAt) }) }} · {{ text(`configuration.reason-code.${change.justification.reasonCode}`) }}<template v-if="change.justification.reference"> · {{ change.justification.reference }}</template></p>
             <p :class="configurationClasses.text">{{ routeText(change) }}</p>
@@ -75,11 +75,11 @@ async function withdraw(change: ConfigurationChange) {
             <p v-if="change.requesterId === view.viewerId" :class="configurationClasses.muted">{{ text('configuration.change.yours') }}</p>
             <div :class="configurationClasses.row">
               <template v-if="change.requesterId === view.viewerId">
-                <button type="button" :class="configurationClasses.secondaryButton" :disabled="action.disabled.value" @click="withdraw(change)">{{ text('configuration.change.cancel') }}</button>
+                <UiButton type="button" variant="secondary" :disabled="action.disabled.value" @click="withdraw(change)">{{ text('configuration.change.cancel') }}</UiButton>
               </template>
               <template v-else-if="change.status === 'awaiting'">
-                <button type="button" :class="configurationClasses.primaryButton" :disabled="action.disabled.value" @click="decide(change, 'approve')">{{ text('configuration.change.approve') }}</button>
-                <button type="button" :class="configurationClasses.dangerButton" :disabled="action.disabled.value" @click="decide(change, 'reject')">{{ text('configuration.change.reject') }}</button>
+                <UiButton type="button" variant="primary" :disabled="action.disabled.value" @click="decide(change, 'approve')">{{ text('configuration.change.approve') }}</UiButton>
+                <UiButton type="button" variant="danger" :disabled="action.disabled.value" @click="decide(change, 'reject')">{{ text('configuration.change.reject') }}</UiButton>
               </template>
             </div>
           </article>

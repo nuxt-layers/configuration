@@ -55,7 +55,7 @@ describe('semantic presentation', () => {
       const all = tokens(classes)
       const roles = (variant: string) => new Set(all.filter(t => t.variant === variant).map(t => `${t.family}-${t.name.split('-')[1]}`))
       const base = roles('')
-      const missing = ['primaryButton', 'secondaryButton', 'dangerButton'].includes(name) ? ['hover:', 'active:', 'disabled:'].filter(v => roles(v).size === 0).map(v => `${name}: no ${v} state`) : []
+      const missing: string[] = []
       return missing.concat(['hover:', 'active:', 'disabled:'].flatMap((variant) => {
         const changed = roles(variant)
         if (changed.size === 0) return []
@@ -157,6 +157,13 @@ describe('text', () => {
 })
 
 describe('pages and components', () => {
+  it('uses shared presentation primitives without duplicating generic controls', () => {
+    const sources = globSync('app/{components,configuration-pages}/**/*.vue').map(file => readFileSync(file, 'utf8')).join('\n')
+    for (const component of ['UiButton', 'UiInput', 'UiSelectMenu', 'UiBadge', 'UiAlert', 'UiSurface']) expect(sources).toContain(`<${component}`)
+    expect(sources).not.toMatch(/<button\b|<select\b|configurationClasses\.(?:primaryButton|secondaryButton|dangerButton|badge|alertError)/)
+    for (const type of ['radio', 'checkbox', 'number']) expect(sources).toContain(`type="${type}"`)
+  })
+
   it('reach the server only through the layer\'s composables, and decide nothing', () => {
     const offending = globSync('app/{components,configuration-pages}/**/*.vue').filter(file => /\$fetch|useFetch\(|fetch\(|\/api\/configuration/.test(readFileSync(file, 'utf8')))
     expect(offending).toEqual([])

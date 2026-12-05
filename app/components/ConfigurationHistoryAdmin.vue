@@ -66,7 +66,7 @@ async function rollback() {
     <div :class="configurationClasses.row">
       <NuxtLink v-if="routes.settings" :to="{ path: routes.settings, query: { ...scope } }" :class="configurationClasses.actionLink">{{ text('configuration.admin.view-settings') }}</NuxtLink>
       <NuxtLink v-if="routes.changes" :to="{ path: routes.changes, query: { ...scope } }" :class="configurationClasses.actionLink">{{ text('configuration.admin.view-changes') }}</NuxtLink>
-      <button type="button" :class="configurationClasses.secondaryButton" :disabled="status === 'pending'" @click="refresh()">{{ text('configuration.history.refresh') }}</button>
+      <UiButton type="button" variant="secondary" :disabled="status === 'pending'" @click="refresh()">{{ text('configuration.history.refresh') }}</UiButton>
     </div>
     <ConfigurationAlert v-if="action.error.value" tone="error">{{ action.error.value }}</ConfigurationAlert>
     <ConfigurationAlert v-if="notice" tone="success" :focus-on-mount="false">{{ notice }}</ConfigurationAlert>
@@ -80,10 +80,10 @@ async function rollback() {
       </dl>
       <p>{{ text('configuration.history.rollback-warning') }}</p>
       <label for="configuration-rollback-reference" :class="configurationClasses.label">{{ text('configuration.admin.reference') }}</label>
-      <input id="configuration-rollback-reference" v-model="reference" :class="configurationClasses.input" maxlength="200">
+      <UiInput id="configuration-rollback-reference" v-model="reference" maxlength="200" />
       <div :class="configurationClasses.row">
-        <button type="submit" :class="configurationClasses.primaryButton" :disabled="action.disabled.value">{{ text('configuration.history.rollback-submit') }}</button>
-        <button type="button" :class="configurationClasses.secondaryButton" @click="selected = null">{{ text('configuration.common.cancel') }}</button>
+        <UiButton type="submit" variant="primary" :disabled="action.disabled.value">{{ text('configuration.history.rollback-submit') }}</UiButton>
+        <UiButton type="button" variant="secondary" @click="selected = null">{{ text('configuration.common.cancel') }}</UiButton>
       </div>
     </form>
     <p v-if="status === 'pending'" role="status">{{ text('configuration.common.loading') }}</p>
@@ -110,7 +110,7 @@ async function rollback() {
                 <dd :class="configurationClasses.definition">{{ text(`configuration.history.transition.${entry.transition.kind}`) }}</dd>
               </template>
             </dl>
-            <button type="button" :class="configurationClasses.secondaryButton" :disabled="action.disabled.value" @click="review(entry)">{{ text('configuration.history.rollback-review') }}</button>
+            <UiButton type="button" variant="secondary" :disabled="action.disabled.value" @click="review(entry)">{{ text('configuration.history.rollback-review') }}</UiButton>
           </article>
         </li>
       </ul>
