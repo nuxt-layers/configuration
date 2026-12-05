@@ -7,10 +7,10 @@ useHead({ title: text('configuration.admin.title') })
 
 <template>
   <main :class="configurationClasses.page">
-    <div :class="configurationClasses.card">
+    <UiSurface as="div" :class="configurationClasses.card">
       <h1 :class="configurationClasses.title">{{ text('configuration.admin.title') }}</h1>
       <ConfigurationSettingsAdmin v-if="scope" :key="JSON.stringify(scope)" :scope="scope" />
       <ConfigurationScopeChooser v-else :scope="route.query.scope as string | undefined" />
-    </div>
+    </UiSurface>
   </main>
 </template>

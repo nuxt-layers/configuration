@@ -6,10 +6,10 @@ useHead({ title: text('configuration.history.title') })
 
 <template>
   <main :class="configurationClasses.page">
-    <div :class="configurationClasses.card">
+    <UiSurface as="div" :class="configurationClasses.card">
       <h1 :class="configurationClasses.title">{{ text('configuration.history.title') }}</h1>
       <ConfigurationHistoryAdmin v-if="scope" :key="JSON.stringify(scope)" :scope="scope" />
       <ConfigurationScopeChooser v-else />
-    </div>
+    </UiSurface>
   </main>
 </template>
