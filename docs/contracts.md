@@ -352,6 +352,8 @@ The host relays Identity's events to `applyConfigurationIdentityEvent`, which ap
 
 ## 15. Presentation
 
+Adaptive workspace (UX-01–12): container-relative category navigation, global search, compact rows, responsive inline editors, history search, touch-sized actions and explicit focus return. Categories are a presentation projection of authorised declaration keys, not new catalogue or access metadata. The existing core and governance semantics remain unchanged. Use shared UiWorkspace and UiAdaptiveRow; no Theme Manager change. Manual and independent responsive acceptance remain necessary.
+
 Components, composables and pages live in `app/` and reach the server only through `useConfiguration()` and `useConfigurationAdministration()`. They decide nothing. Text comes from `app/configuration-messages.ts` through `useConfigurationText()`; hosts override wording in `app.config.ts` under `configuration.messages`. Styling uses only Theme Manager's SemanticPresentationTheme vocabulary (`configurationClasses`), as Profile's, Identity's and Authorisation's pages do; hosts compose the public `@nuxt-layers/ui` layer once and add `@nuxt-layers/configuration/tailwind.css` and `@nuxt-layers/ui/tailwind.css` to their existing Theme Manager stylesheet. Generic buttons, text inputs, native selections, badges, alerts and page surfaces use UI; schema-specific numeric, radio, checkbox and multiline controls remain native and Configuration-owned.
 
 - Public: `useConfiguration()`, `useConfigurationHead()`, and `ConfigurationSiteName`, `ConfigurationOrganisationDetails`, `ConfigurationContact`, `ConfigurationSocialLinks`, `ConfigurationLegalLinks` (plain semantic markup).

@@ -213,6 +213,9 @@ New host declarations passed to `composeConfiguration` require `owner`, positive
 
 ## Screens
 
+Administration uses a container-aware workspace and shared UI adaptive rows. The authorised catalogue alone supplies categories; reserved site settings are grouped for readability, other keys use their namespace, and hosts may localise `configuration.admin.category.<namespace>` and `configuration.setting.<key>`. Search spans all authorised categories; history search filters the already-authorised returned entries only. Existing routes, server contracts, scope, change/approval/rollback semantics and optional presentation boundaries are unchanged. Inline editors reflow on narrow hosts and restore trigger focus on cancellation. Host composes UI once as before.
+
+
 The optional history screen at `/configuration/history` uses the same scope selector and server-authorised history endpoint as the settings and changes screens. It lists the latest 100 applied setting changes, including the previous and applied values, UTC timestamp and change identifier. It does not perform rollback or reveal unauthorised scopes. The path is configurable via `configuration.pages.paths.history`.
 
 The presentation part uses the public `@nuxt-layers/ui` components (UI 0.1.0 with Configuration primitives). Hosts rendering Configuration administration screens install UI at the accepted revision, include `@nuxt-layers/ui` once in their `extends`, and import `@nuxt-layers/ui/tailwind.css` in the same Tailwind pipeline as `@nuxt-layers/theme-manager/presentation.css` and `@nuxt-layers/configuration/tailwind.css`. Theme Manager remains the sole semantic styling authority. Headless server functions and contracts do not use UI. The ConfigurationAlert component retains its public props and error-focus behaviour; recursive schema editing, scopes, approval decisions and persistence remain Configuration-owned.

@@ -33,17 +33,17 @@ function show() {
     </fieldset>
     <div v-if="scope === 'group'">
       <label for="configuration-group-id" :class="configurationClasses.label">{{ text('configuration.admin.group-id') }}</label>
-      <UiInput id="configuration-group-id" v-model="groupId" type="text" required />
+      <UiInput class="min-h-[44px]!" id="configuration-group-id" v-model="groupId" type="text" required />
     </div>
     <div v-if="scope === 'tenant'">
       <label for="configuration-governing-group-id" :class="configurationClasses.label">{{ text('configuration.admin.governing-group-id') }}</label>
-      <UiInput id="configuration-governing-group-id" v-model="governingGroupId" type="text" required />
+      <UiInput class="min-h-[44px]!" id="configuration-governing-group-id" v-model="governingGroupId" type="text" required />
       <label for="configuration-tenant-id" :class="configurationClasses.label">{{ text('configuration.admin.tenant-id') }}</label>
-      <UiInput id="configuration-tenant-id" v-model="tenantId" type="text" aria-describedby="configuration-tenant-hint" />
+      <UiInput class="min-h-[44px]!" id="configuration-tenant-id" v-model="tenantId" type="text" aria-describedby="configuration-tenant-hint" />
       <p id="configuration-tenant-hint" :class="configurationClasses.hint">{{ text('configuration.admin.tenant-id-hint') }}</p>
     </div>
     <div :class="configurationClasses.row">
-      <UiButton type="submit" variant="primary">{{ text('configuration.admin.show') }}</UiButton>
+      <UiButton touch-target type="submit" variant="primary">{{ text('configuration.admin.show') }}</UiButton>
     </div>
   </form>
 </template>

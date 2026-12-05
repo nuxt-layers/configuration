@@ -9,7 +9,7 @@ useHead({ title: text('configuration.history.title') })
     <UiSurface as="div" :class="configurationClasses.card">
       <h1 :class="configurationClasses.title">{{ text('configuration.history.title') }}</h1>
       <ConfigurationHistoryAdmin v-if="scope" :key="JSON.stringify(scope)" :scope="scope" />
-      <ConfigurationScopeChooser v-else />
+      <ConfigurationScopeChooser v-else class="max-w-[40rem]" />
     </UiSurface>
   </main>
 </template>

@@ -45,12 +45,12 @@ async function withdraw(change: ConfigurationChange) {
 
 <template>
   <div :class="configurationClasses.stack">
-    <p v-if="routes.settings">
+    <div :class="configurationClasses.row"><p v-if="routes.settings">
       <NuxtLink :to="{ path: routes.settings, query: { ...scope } }" :class="configurationClasses.actionLink">{{ text('configuration.admin.view-settings') }}</NuxtLink>
     </p>
     <p v-if="routes.history">
       <NuxtLink :to="{ path: routes.history, query: { ...scope } }" :class="configurationClasses.actionLink">{{ text('configuration.history.title') }}</NuxtLink>
-    </p>
+    </p></div>
     <ConfigurationAlert v-if="failure" tone="error">{{ failure }}</ConfigurationAlert>
     <ConfigurationAlert v-if="action.error.value" tone="error">{{ action.error.value }}</ConfigurationAlert>
     <ConfigurationAlert v-if="notice" tone="success" :focus-on-mount="false">{{ notice }}</ConfigurationAlert>
@@ -58,7 +58,7 @@ async function withdraw(change: ConfigurationChange) {
       <p v-if="view.openChanges.length === 0" :class="configurationClasses.text">{{ text('configuration.admin.no-changes') }}</p>
       <ul :class="configurationClasses.list">
         <li v-for="change in view.openChanges" :key="change.changeId" :class="configurationClasses.listItem">
-          <article :aria-labelledby="`change-${change.changeId}`" :class="configurationClasses.stack" class="w-full">
+          <UiSurface as="article" :labelled-by="`change-${change.changeId}`" :class="configurationClasses.stack" class="w-full min-w-0">
             <div :class="configurationClasses.row">
               <h2 :id="`change-${change.changeId}`" :class="configurationClasses.legend">{{ change.keys.map(labelOf).join(', ') }}</h2>
               <UiBadge>{{ text(`configuration.admin.risk.${change.risk}`) }}</UiBadge>
@@ -75,14 +75,14 @@ async function withdraw(change: ConfigurationChange) {
             <p v-if="change.requesterId === view.viewerId" :class="configurationClasses.muted">{{ text('configuration.change.yours') }}</p>
             <div :class="configurationClasses.row">
               <template v-if="change.requesterId === view.viewerId">
-                <UiButton type="button" variant="secondary" :disabled="action.disabled.value" @click="withdraw(change)">{{ text('configuration.change.cancel') }}</UiButton>
+                <UiButton touch-target type="button" variant="secondary" :disabled="action.disabled.value" @click="withdraw(change)">{{ text('configuration.change.cancel') }}</UiButton>
               </template>
               <template v-else-if="change.status === 'awaiting'">
-                <UiButton type="button" variant="primary" :disabled="action.disabled.value" @click="decide(change, 'approve')">{{ text('configuration.change.approve') }}</UiButton>
-                <UiButton type="button" variant="danger" :disabled="action.disabled.value" @click="decide(change, 'reject')">{{ text('configuration.change.reject') }}</UiButton>
+                <UiButton touch-target type="button" variant="primary" :disabled="action.disabled.value" @click="decide(change, 'approve')">{{ text('configuration.change.approve') }}</UiButton>
+                <UiButton touch-target type="button" variant="danger" :disabled="action.disabled.value" @click="decide(change, 'reject')">{{ text('configuration.change.reject') }}</UiButton>
               </template>
             </div>
-          </article>
+          </UiSurface>
         </li>
       </ul>
     </template>

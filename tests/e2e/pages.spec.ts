@@ -112,7 +112,7 @@ test('applies a low-risk change at once, by keyboard', async ({ page, context, r
   const scenario = await seed(request)
   await signInAs(context, scenario.alice)
   await page.goto(settingsOf(scenario.team))
-  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Configuration' })).toBeVisible()
   await expectAccessible(page)
 
   const tagline = setting(page, 'Tagline')
