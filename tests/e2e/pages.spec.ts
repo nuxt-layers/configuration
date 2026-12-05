@@ -132,6 +132,7 @@ test('builds forms for structured settings, and explains a refused value in word
   const scenario = await seed(request)
   await signInAs(context, scenario.alice)
   await page.goto(settingsOf(scenario.team))
+  await page.getByLabel('Search settings').fill('Social media links')
   const social = setting(page, 'Social media links')
   await social.getByRole('button', { name: 'Change' }).click()
   await social.getByRole('button', { name: 'Add' }).click()
@@ -151,6 +152,7 @@ test('sends a high-risk change for approval, which another manager gives', async
   const scenario = await seed(request)
   await signInAs(context, scenario.alice)
   await page.goto(settingsOf(scenario.team))
+  await page.getByLabel('Search settings').fill('Legal name')
   const legal = setting(page, 'Legal name')
   await expect(legal).toContainText('High risk: needs a second person')
   await legal.getByRole('button', { name: 'Change' }).click()
@@ -177,6 +179,7 @@ test('sends a high-risk change for approval, which another manager gives', async
   await expect(page.getByText('No changes are awaiting a decision.')).toBeVisible()
 
   await page.goto(settingsOf(scenario.team))
+  await page.getByLabel('Search settings').fill('Legal name')
   await expect(setting(page, 'Legal name')).toContainText('Acme Widgets Ltd')
 })
 

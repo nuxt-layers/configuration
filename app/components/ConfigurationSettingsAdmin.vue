@@ -12,7 +12,7 @@ const { data: view, error, refresh } = await useAsyncData(
   () => administration.readScope(props.scope),
 )
 const search = ref('')
-const category = ref('all')
+const category = ref(view.value?.declarations.some(item => configurationCategory(item.key) === 'general') ? 'general' : 'all')
 const declarations = computed(() => view.value?.declarations ?? [])
 const labelOf = (key: string) => hasConfigurationMessage(`configuration.setting.${key}`) ? text(`configuration.setting.${key}`) : key
 const categoryLabel = (key: string) => hasConfigurationMessage(`configuration.admin.category.${key}`) ? text(`configuration.admin.category.${key}`) : key
@@ -71,7 +71,7 @@ const unauthenticated = computed(() => configurationErrorOf(error.value)?.code =
             </div>
           </div>
         </template>
-        <template #navigation>
+        <template v-if="declarations.length" #navigation>
           <nav v-if="declarations.length" :aria-label="text('configuration.admin.categories')">
             <div class="@min-[48rem]/workspace:hidden">
               <label for="configuration-category" :class="configurationClasses.label">{{ text('configuration.admin.categories') }}</label>
