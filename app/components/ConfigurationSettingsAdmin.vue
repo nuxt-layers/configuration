@@ -80,8 +80,8 @@ const unauthenticated = computed(() => configurationErrorOf(error.value)?.code =
             </div>
             <div class="hidden @min-[48rem]/workspace:flex min-w-0 flex-col gap-step-2xs">
               <p :class="configurationClasses.label">{{ text('configuration.admin.categories') }}</p>
-              <UiButton v-for="item in categories" :key="item.key" type="button" variant="quiet" :aria-pressed="currentCategory === item.key" :aria-label="categoryLabels[item.key]" touch-target class="w-full min-w-0 text-start" @click="currentCategory = item.key">
-                <span class="flex w-full min-w-0 items-center gap-step-sm"><ConfigurationNavigationIcon :name="item.key" /><span class="min-w-0 flex-1 wrap-anywhere">{{ categoryLabel(item.key) }}</span><span class="shrink-0 tabular-nums">{{ item.count }}</span></span>
+              <UiButton v-for="item in categories" :key="item.key" type="button" variant="quiet" :aria-pressed="currentCategory === item.key" touch-target class="w-full min-w-0 text-start" @click="currentCategory = item.key">
+                <span class="flex w-full min-w-0 items-center gap-step-sm"><ConfigurationNavigationIcon :name="item.key" /><span class="min-w-0 flex-1 wrap-anywhere">{{ categoryLabel(item.key) }}</span><span class="shrink-0 tabular-nums">({{ item.count }})</span></span>
               </UiButton>
             </div>
           </nav>
