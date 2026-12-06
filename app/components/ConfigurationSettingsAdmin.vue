@@ -72,10 +72,10 @@ const unauthenticated = computed(() => configurationErrorOf(error.value)?.code =
               <p id="configuration-search-hint" class="sr-only">{{ text('configuration.admin.search-hint') }}</p>
             </div>
             <div class="grid min-w-0 grid-cols-2 gap-step-xs">
-              <NuxtLink v-if="routes.changes" :to="{ path: routes.changes, query: { ...scope } }" :aria-label="`${text('configuration.admin.view-changes')} (${view.openChanges.length})`" :class="configurationClasses.toolbarAction">
+              <NuxtLink v-if="routes.changes" :to="{ path: routes.changes, query: { ...scope } }" :aria-label="`${text('configuration.admin.pending-short', { count: view.openChanges.length })} — ${text('configuration.admin.view-changes')}`" :class="configurationClasses.toolbarAction">
                 <ConfigurationNavigationIcon name="pending" /><span class="min-w-0 wrap-anywhere">{{ text('configuration.admin.pending-short', { count: view.openChanges.length }) }}</span>
               </NuxtLink>
-              <NuxtLink v-if="routes.history" :to="{ path: routes.history, query: { ...scope } }" :aria-label="text('configuration.history.title')" :class="configurationClasses.toolbarAction">
+              <NuxtLink v-if="routes.history" :to="{ path: routes.history, query: { ...scope } }" :aria-label="`${text('configuration.history.short-title')} — ${text('configuration.history.title')}`" :class="configurationClasses.toolbarAction">
                 <ConfigurationNavigationIcon name="history" /><span class="min-w-0 wrap-anywhere">{{ text('configuration.history.short-title') }}</span>
               </NuxtLink>
             </div>

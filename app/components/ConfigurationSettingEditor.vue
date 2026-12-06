@@ -122,7 +122,7 @@ const clear = () => send(null)
         </div>
         <p v-if="label !== key && declaration.owner !== 'configuration'" :class="configurationClasses.muted" class="break-all">{{ key }}</p>
         <p :class="configurationClasses.text" class="font-medium">{{ summariseConfigurationValue(inForce) || text('configuration.admin.not-set') }}</p>
-        <div :class="configurationClasses.muted" class="flex flex-wrap gap-x-step-sm gap-y-step-xs">
+        <div v-if="setHere || provenance || view.inForce?.revisions?.[key]" :class="configurationClasses.muted" class="flex flex-wrap gap-x-step-sm gap-y-step-xs">
           <span v-if="setHere || provenance">{{ where }}</span>
           <span v-if="view.inForce?.revisions?.[key]">
             {{ text('configuration.admin.definition-version', { version: view.inForce.revisions[key]?.definitionVersion ?? text('configuration.admin.unknown-version') }) }}
