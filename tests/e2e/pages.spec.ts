@@ -165,6 +165,7 @@ test('sends a high-risk change for approval, which another manager gives', async
 
   await page.getByRole('link', { name: /Changes awaiting a decision/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Changes awaiting a decision' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Configuration navigation' }).getByRole('link', { name: /Changes awaiting a decision/ })).toHaveAttribute('aria-current', 'page')
   const change = page.getByRole('article', { name: 'Legal name' })
   await expect(change).toContainText('You requested this change.')
   await expect(change.getByRole('button', { name: 'Approve' })).toHaveCount(0)
@@ -224,8 +225,9 @@ test('shows applied change history only to an authorised viewer', async ({ page,
   await tagline.getByRole('textbox', { name: 'Tagline', exact: true }).fill('Recorded history')
   await tagline.getByRole('button', { name: 'Save' }).click()
   await expect(tagline.getByRole('status')).toHaveText('Saved.')
-  await page.getByRole('link', { name: 'Applied change history' }).click()
+  await page.getByRole('link', { name: /Applied change history/ }).click()
   await expect(page.getByRole('heading', { name: 'Applied change history' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Configuration navigation' }).getByRole('link', { name: /Applied change history/ })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByText('Recorded history', { exact: true })).toBeVisible()
   await expectAccessible(page)
   await signInAs(context, scenario.carol)

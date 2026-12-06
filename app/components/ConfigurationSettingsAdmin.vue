@@ -61,25 +61,16 @@ const unauthenticated = computed(() => configurationErrorOf(error.value)?.code =
       <p v-if="unauthenticated && routes.signIn" class="mt-2"><NuxtLink :to="routes.signIn" :class="configurationClasses.link">{{ text('configuration.error.unauthenticated') }}</NuxtLink></p>
     </ConfigurationAlert>
     <template v-else-if="view">
+      <ConfigurationNavigation :scope="scope" current="settings" :pending-count="view.openChanges.length" />
       <p :class="configurationClasses.muted" class="hidden sm:block">{{ text('configuration.admin.description') }}</p>
       <ConfigurationAlert v-if="view.closed" tone="warning" :focus-on-mount="false">{{ text('configuration.admin.closed') }}</ConfigurationAlert>
       <UiWorkspace>
         <template #toolbar>
-          <div class="grid min-w-0 items-start gap-step-sm @min-[64rem]/workspace:grid-cols-[minmax(0,1fr)_auto] @min-[64rem]/workspace:items-end">
-            <div v-if="view.declarations.length" class="min-w-0">
+            <div v-if="view.declarations.length" class="min-w-0 w-full">
               <label for="configuration-setting-search" class="sr-only">{{ text('configuration.admin.search') }}</label>
               <div class="relative min-w-0"><ConfigurationNavigationIcon name="search" class="pointer-events-none absolute start-step-sm top-1/2 -translate-y-1/2 text-pen-muted-default" /><UiInput id="configuration-setting-search" v-model="search" type="search" :placeholder="text('configuration.admin.search-placeholder')" class="mt-0! min-h-[44px]! ps-[2.75rem]!" aria-describedby="configuration-search-hint" /></div>
               <p id="configuration-search-hint" class="sr-only">{{ text('configuration.admin.search-hint') }}</p>
             </div>
-            <div class="grid min-w-0 grid-cols-2 gap-step-xs">
-              <NuxtLink v-if="routes.changes" :to="{ path: routes.changes, query: { ...scope } }" :aria-label="`${text('configuration.admin.pending-short', { count: view.openChanges.length })} — ${text('configuration.admin.view-changes')}`" :class="configurationClasses.toolbarAction">
-                <ConfigurationNavigationIcon name="pending" /><span class="min-w-0 wrap-anywhere">{{ text('configuration.admin.pending-short', { count: view.openChanges.length }) }}</span>
-              </NuxtLink>
-              <NuxtLink v-if="routes.history" :to="{ path: routes.history, query: { ...scope } }" :aria-label="`${text('configuration.history.short-title')} — ${text('configuration.history.title')}`" :class="configurationClasses.toolbarAction">
-                <ConfigurationNavigationIcon name="history" /><span class="min-w-0 wrap-anywhere">{{ text('configuration.history.short-title') }}</span>
-              </NuxtLink>
-            </div>
-          </div>
         </template>
         <template v-if="declarations.length" #navigation>
           <nav v-if="declarations.length" :aria-label="text('configuration.admin.categories')">
@@ -100,8 +91,8 @@ const unauthenticated = computed(() => configurationErrorOf(error.value)?.code =
             <p :class="configurationClasses.sectionTitle" class="mb-0!">{{ searching ? text('configuration.admin.search-all') : categoryLabel(currentCategory) }}</p>
             <p role="status" :class="configurationClasses.hint">{{ text('configuration.admin.search-results', { count: filtered.length, total: view.declarations.length }) }}</p>
           </div>
-          <p v-if="view.declarations.length === 0">{{ text('configuration.admin.no-settings') }}</p>
-          <p v-else-if="filtered.length === 0">{{ text('configuration.admin.no-matching-settings') }}</p>
+          <UiEmptyState v-if="view.declarations.length === 0" :title="text('configuration.admin.no-settings')"><template #icon><ConfigurationNavigationIcon name="general" class="size-8!" /></template></UiEmptyState>
+          <UiEmptyState v-else-if="filtered.length === 0" :title="text('configuration.admin.no-matching-settings')"><template #icon><ConfigurationNavigationIcon name="search" class="size-8!" /></template></UiEmptyState>
           <ul v-if="view.declarations.length" v-show="filtered.length" :class="configurationClasses.list">
             <ConfigurationSettingEditor v-for="declaration in declarations" v-show="visibleKeys.has(declaration.key)" :key="declaration.key" :declaration="declaration" :view="view" :scope="scope" @changed="refresh()" />
           </ul>

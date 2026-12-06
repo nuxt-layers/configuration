@@ -168,7 +168,7 @@ describe('pages and components', () => {
 
   it('uses shared presentation primitives without duplicating generic controls', () => {
     const sources = globSync('app/{components,configuration-pages}/**/*.vue').map(file => readFileSync(file, 'utf8')).join('\n')
-    for (const component of ['UiButton', 'UiInput', 'UiSelectMenu', 'UiBadge', 'UiAlert', 'UiSurface', 'UiWorkspace', 'UiAdaptiveRow']) expect(sources).toContain(`<${component}`)
+    for (const component of ['UiButton', 'UiInput', 'UiSelectMenu', 'UiBadge', 'UiAlert', 'UiSurface', 'UiWorkspace', 'UiAdaptiveRow', 'UiNavigation', 'UiEmptyState']) expect(sources).toContain(`<${component}`)
     expect(sources).not.toMatch(/<button\b|<select\b|configurationClasses\.(?:primaryButton|secondaryButton|dangerButton|badge|alertError)/)
     for (const type of ['radio', 'checkbox', 'number']) expect(sources).toContain(`type="${type}"`)
   })

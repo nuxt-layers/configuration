@@ -61,7 +61,7 @@
     "vue": "3.5.46",
     "vue-router": "5.6.0",
     "@nuxt-layers/error-normalisation": "github:nuxt-layers/error-normalisation#0f9b3c3eb33f63113232e470ea3c896a07037191",
-    "@nuxt-layers/ui": "github:nuxt-layers/ui#f5048980c03d858f1610f6267ec64943b620c842"
+    "@nuxt-layers/ui": "github:nuxt-layers/ui#c3547a79ce1db81c4924033a478b974d960db976"
   },
   "packageManager": "pnpm@12.25.1",
   "engines": {

@@ -5,7 +5,6 @@ const props = defineProps<{ scope: ConfigurationAdminScope }>()
 const administration = useConfigurationAdministration()
 const action = useConfigurationAction()
 const text = action.text
-const routes = useConfigurationRoutes()
 const { data: entries, error, status, refresh } = await useAsyncData(
   () => `configuration-history:${JSON.stringify(props.scope)}`,
   () => administration.history(props.scope),
@@ -81,14 +80,14 @@ async function rollback() {
 
 <template>
   <div :class="configurationClasses.stack">
-    <div :class="configurationClasses.row">
-      <NuxtLink v-if="routes.settings" :to="{ path: routes.settings, query: { ...scope } }" :class="configurationClasses.actionLink">{{ text('configuration.admin.view-settings') }}</NuxtLink>
-      <NuxtLink v-if="routes.changes" :to="{ path: routes.changes, query: { ...scope } }" :class="configurationClasses.actionLink">{{ text('configuration.admin.view-changes') }}</NuxtLink>
-      <UiButton touch-target type="button" variant="secondary" :disabled="status === 'pending'" @click="refresh()">{{ text('configuration.history.refresh') }}</UiButton>
+    <ConfigurationNavigation v-if="entries && !failure" :scope="scope" current="history" />
+    <div v-if="entries && !failure" class="flex min-w-0 flex-wrap items-center justify-between gap-step-sm">
+      <p :class="configurationClasses.muted">{{ text('configuration.history.limit') }}</p>
+      <UiButton touch-target type="button" variant="secondary" :disabled="status === 'pending'" @click="refresh()"><span class="flex items-center gap-step-xs"><ConfigurationNavigationIcon name="refresh" />{{ text('configuration.history.refresh') }}</span></UiButton>
     </div>
     <ConfigurationAlert v-if="action.error.value" tone="error">{{ action.error.value }}</ConfigurationAlert>
     <ConfigurationAlert v-if="notice" tone="success" :focus-on-mount="false">{{ notice }}</ConfigurationAlert>
-    <UiSurface v-if="selected" as="div"><form ref="reviewForm" :class="configurationClasses.stack" @submit.prevent="rollback">
+    <UiSurface v-if="selected" as="div" class="w-full max-w-[44rem]"><form ref="reviewForm" :class="configurationClasses.stack" @submit.prevent="rollback">
       <h2 :class="configurationClasses.legend">{{ text('configuration.history.rollback-review') }} — {{ labelOf(selected.entry.key) }}</h2>
       <dl :class="configurationClasses.definitions">
         <dt :class="configurationClasses.term">{{ text('configuration.history.rollback-current') }}</dt>
@@ -107,13 +106,16 @@ async function rollback() {
     <p v-if="status === 'pending'" role="status">{{ text('configuration.common.loading') }}</p>
     <ConfigurationAlert v-else-if="failure" tone="error">{{ failure }}</ConfigurationAlert>
     <template v-else-if="entries">
-      <p :class="configurationClasses.muted">{{ text('configuration.history.limit') }}</p>
-      <p v-if="entries.length === 0">{{ text('configuration.history.empty') }}</p>
+      <UiEmptyState v-if="entries.length === 0" :title="text('configuration.history.empty')" :description="text('configuration.history.empty-description')">
+        <template #icon><ConfigurationNavigationIcon name="history" class="size-8!" /></template>
+      </UiEmptyState>
       <div v-else>
         <label for="configuration-history-search" :class="configurationClasses.label">{{ text('configuration.history.search') }}</label>
         <UiInput id="configuration-history-search" v-model="search" type="search" class="min-h-[44px]!" />
         <p :class="configurationClasses.hint">{{ text('configuration.history.search-results', { count: filteredEntries.length, total: entries.length }) }}</p>
-        <p v-if="!filteredEntries.length">{{ text('configuration.history.no-matches') }}</p>
+        <UiEmptyState v-if="!filteredEntries.length" :title="text('configuration.history.no-matches')">
+          <template #icon><ConfigurationNavigationIcon name="search" class="size-8!" /></template>
+        </UiEmptyState>
       </div>
       <ul v-if="filteredEntries.length" :class="configurationClasses.list">
         <li v-for="entry in filteredEntries" :key="`${entry.changeId}:${entry.key}`" :class="configurationClasses.listItem">

@@ -18,6 +18,7 @@ const shapes: Record<string, readonly string[]> = {
   search: ['M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M15 15l6 6'],
   pending: ['M8 4H5v17h14V4h-3 M8 2h8v4H8z M8 13l3 3 5-6'],
   history: ['M3 12a9 9 0 1 1 3 7 M3 5v7h7 M12 7v5l4 2'],
+  refresh: ['M20 4v6h-6 M20 10a8 8 0 1 0 1 5'],
   edit: ['M4 16l-1 5 5-1L20 8l-4-4z M14 6l4 4'],
 }
 const paths = computed(() => shapes[props.name] ?? shapes.other)

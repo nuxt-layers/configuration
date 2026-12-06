@@ -6,7 +6,8 @@ useHead({ title: text('configuration.admin.changes-title') })
 
 <template>
   <main :class="configurationClasses.page">
-    <UiSurface as="div" :class="configurationClasses.card" class="@container/workspace">
+    <UiSurface as="div" :bordered="false" :class="configurationClasses.card" class="@container/workspace">
+      <p :class="configurationClasses.muted">{{ text('configuration.admin.title') }}</p>
       <h1 :class="configurationClasses.title">{{ text('configuration.admin.changes-title') }}</h1>
       <ConfigurationChangesAdmin v-if="scope" :key="JSON.stringify(scope)" :scope="scope" />
       <ConfigurationScopeChooser v-else class="max-w-[40rem]" />

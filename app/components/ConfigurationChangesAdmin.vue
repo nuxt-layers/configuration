@@ -11,7 +11,6 @@ const props = defineProps<{ scope: ConfigurationAdminScope }>()
 const administration = useConfigurationAdministration()
 const action = useConfigurationAction()
 const text = action.text
-const routes = useConfigurationRoutes()
 const notice = ref<string | null>(null)
 const { data: view, error, refresh } = await useAsyncData(
   () => `configuration-changes:${JSON.stringify(props.scope)}`,
@@ -45,17 +44,14 @@ async function withdraw(change: ConfigurationChange) {
 
 <template>
   <div :class="configurationClasses.stack">
-    <div :class="configurationClasses.row"><p v-if="routes.settings">
-      <NuxtLink :to="{ path: routes.settings, query: { ...scope } }" :class="configurationClasses.actionLink">{{ text('configuration.admin.view-settings') }}</NuxtLink>
-    </p>
-    <p v-if="routes.history">
-      <NuxtLink :to="{ path: routes.history, query: { ...scope } }" :class="configurationClasses.actionLink">{{ text('configuration.history.title') }}</NuxtLink>
-    </p></div>
+    <ConfigurationNavigation v-if="view && !failure" :scope="scope" current="changes" :pending-count="view.openChanges.length" />
     <ConfigurationAlert v-if="failure" tone="error">{{ failure }}</ConfigurationAlert>
     <ConfigurationAlert v-if="action.error.value" tone="error">{{ action.error.value }}</ConfigurationAlert>
     <ConfigurationAlert v-if="notice" tone="success" :focus-on-mount="false">{{ notice }}</ConfigurationAlert>
     <template v-if="view && !failure">
-      <p v-if="view.openChanges.length === 0" :class="configurationClasses.text">{{ text('configuration.admin.no-changes') }}</p>
+      <UiEmptyState v-if="view.openChanges.length === 0" :title="text('configuration.admin.no-changes')" :description="text('configuration.admin.no-changes-description')">
+        <template #icon><ConfigurationNavigationIcon name="pending" class="size-8!" /></template>
+      </UiEmptyState>
       <ul v-else :class="configurationClasses.list">
         <li v-for="change in view.openChanges" :key="change.changeId" :class="configurationClasses.listItem">
           <UiSurface as="article" :labelled-by="`change-${change.changeId}`" :class="configurationClasses.stack" class="w-full min-w-0">
