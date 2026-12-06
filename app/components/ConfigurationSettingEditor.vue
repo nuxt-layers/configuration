@@ -120,9 +120,10 @@ const clear = () => send(null)
           <UiBadge class="wrap-anywhere" :tone="declaration.risk === 'critical' ? 'error' : declaration.risk === 'high' ? 'warning' : 'neutral'">{{ text(scope.scope === 'account' ? `configuration.admin.account-risk.${declaration.risk}` : `configuration.admin.risk.${declaration.risk}`) }}</UiBadge>
           <UiBadge v-if="pending" class="wrap-anywhere" tone="warning">{{ text('configuration.admin.pending') }}</UiBadge>
         </div>
+        <p v-if="label !== key && declaration.owner !== 'configuration'" :class="configurationClasses.muted" class="break-all">{{ key }}</p>
         <p :class="configurationClasses.text" class="font-medium">{{ summariseConfigurationValue(inForce) || text('configuration.admin.not-set') }}</p>
         <div :class="configurationClasses.muted" class="flex flex-wrap gap-x-step-sm gap-y-step-xs">
-          <span>{{ where }}</span>
+          <span v-if="setHere || provenance">{{ where }}</span>
           <span v-if="view.inForce?.revisions?.[key]">
             {{ text('configuration.admin.definition-version', { version: view.inForce.revisions[key]?.definitionVersion ?? text('configuration.admin.unknown-version') }) }}
             · {{ text(`configuration.admin.qualification.${view.inForce.revisions[key]?.qualification}`) }}
@@ -130,14 +131,14 @@ const clear = () => send(null)
         </div>
       </div>
       <template v-if="!editing && !view.closed" #actions>
-        <UiButton :id="editButtonId" type="button" variant="secondary" touch-target :aria-describedby="`${domId}-label`" :disabled="action.disabled.value" @click="edit">{{ text(migrationRequired ? 'configuration.admin.migrate' : 'configuration.common.edit') }}</UiButton>
+        <UiButton class="w-full @min-[34rem]/row:w-auto" :id="editButtonId" type="button" variant="secondary" touch-target :aria-describedby="`${domId}-label`" :disabled="action.disabled.value" @click="edit"><span class="flex items-center gap-step-xs"><ConfigurationNavigationIcon name="edit" />{{ text(migrationRequired ? 'configuration.admin.migrate' : 'configuration.common.edit') }}</span></UiButton>
       </template>
       <template v-if="migrationRequired || action.error.value || notice || editing" #details>
         <div :class="configurationClasses.stack">
           <ConfigurationAlert v-if="migrationRequired" tone="error" :focus-on-mount="false">{{ text('configuration.admin.migration-required') }}</ConfigurationAlert>
           <ConfigurationAlert v-if="action.error.value" tone="error">{{ action.error.value }}</ConfigurationAlert>
           <ConfigurationAlert v-if="notice" tone="success" :focus-on-mount="false">{{ notice }}</ConfigurationAlert>
-          <UiSurface v-if="editing" as="div">
+          <UiSurface v-if="editing" as="div" class="w-full max-w-[44rem]">
             <form ref="form" :class="configurationClasses.stack" :aria-label="text('configuration.admin.edit-title', { setting: label })" novalidate @submit.prevent="save">
               <ConfigurationValueField :id="`${domId}-value`" v-model="draft" :schema="declaration.schema" :label="label" />
               <div>

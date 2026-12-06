@@ -20,9 +20,9 @@ const focus = 'focus-visible:outline-focus focus-visible:outline-offset-focus fo
 const linkSurface = 'rounded-sm bg-fill-link-default px-1 text-pen-link-default underline hover:bg-fill-link-hover hover:text-pen-link-hover active:bg-fill-link-active active:text-pen-link-active'
 
 export const configurationClasses = {
-  page: 'min-w-0 w-full bg-fill-floor-default text-pen-floor-default p-step-sm font-sans sm:p-step-md',
-  card: 'w-full min-w-0',
-  title: 'mb-step-md text-2xl font-semibold text-pen-base-default',
+  page: 'min-w-0 w-full bg-fill-floor-default text-pen-floor-default font-sans',
+  card: 'w-full min-w-0 border-0! p-step-sm! sm:p-step-md!',
+  title: 'mb-step-sm text-2xl font-semibold text-pen-base-default',
   section: 'mt-8 border-t border-edge-base-default pt-6',
   sectionTitle: 'mb-3 text-xl font-semibold text-pen-base-default',
   text: 'text-base wrap-anywhere text-pen-base-default',
@@ -41,7 +41,8 @@ export const configurationClasses = {
   link: `${linkSurface} ${focus}`,
   // A standalone link uses the preferred 44 CSS px touch target.
   actionLink: `inline-flex min-h-[44px] max-w-full items-center wrap-anywhere ${linkSurface} ${focus}`,
-  list: 'flex flex-col divide-y divide-edge-base-default',
+  toolbarAction: `inline-flex min-h-[44px] min-w-0 items-center justify-center gap-step-xs rounded-control border border-edge-base-default bg-fill-base-default px-step-sm py-step-xs text-sm font-medium text-pen-base-default hover:border-edge-base-hover hover:bg-fill-base-hover hover:text-pen-base-hover active:border-edge-base-active active:bg-fill-base-active active:text-pen-base-active ${focus}`,
+  list: 'flex flex-col divide-y divide-edge-base-default/50',
   listItem: 'min-w-0 py-step-md',
   definitions: 'grid min-w-0 grid-cols-1 gap-step-sm @min-[40rem]/workspace:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]',
   term: 'min-w-0 wrap-anywhere text-sm font-medium text-pen-muted-default',
