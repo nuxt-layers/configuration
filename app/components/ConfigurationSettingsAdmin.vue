@@ -68,7 +68,7 @@ const unauthenticated = computed(() => configurationErrorOf(error.value)?.code =
         <template #toolbar>
             <div v-if="view.declarations.length" class="min-w-0 w-full">
               <label for="configuration-setting-search" class="sr-only">{{ text('configuration.admin.search') }}</label>
-              <div class="relative min-w-0"><ConfigurationNavigationIcon name="search" class="pointer-events-none absolute start-step-sm top-1/2 -translate-y-1/2 text-pen-muted-default" /><UiInput id="configuration-setting-search" v-model="search" type="search" :placeholder="text('configuration.admin.search-placeholder')" class="mt-0! min-h-[44px]! ps-[2.75rem]!" aria-describedby="configuration-search-hint" /></div>
+              <UiInput id="configuration-setting-search" v-model="search" type="search" :placeholder="text('configuration.admin.search-placeholder')" class="mt-0! min-h-[44px]!" aria-describedby="configuration-search-hint" />
               <p id="configuration-search-hint" class="sr-only">{{ text('configuration.admin.search-hint') }}</p>
             </div>
         </template>
@@ -80,7 +80,7 @@ const unauthenticated = computed(() => configurationErrorOf(error.value)?.code =
             </div>
             <div class="hidden @min-[48rem]/workspace:flex min-w-0 flex-col gap-step-2xs">
               <p :class="configurationClasses.label">{{ text('configuration.admin.categories') }}</p>
-              <UiButton v-for="item in categories" :key="item.key" type="button" :variant="currentCategory === item.key ? 'primary' : 'secondary'" :aria-pressed="currentCategory === item.key" :aria-label="categoryLabels[item.key]" touch-target class="w-full min-w-0 justify-start! border-transparent! text-start" @click="currentCategory = item.key">
+              <UiButton v-for="item in categories" :key="item.key" type="button" variant="quiet" :aria-pressed="currentCategory === item.key" :aria-label="categoryLabels[item.key]" touch-target class="w-full min-w-0 text-start" @click="currentCategory = item.key">
                 <span class="flex w-full min-w-0 items-center gap-step-sm"><ConfigurationNavigationIcon :name="item.key" /><span class="min-w-0 flex-1 wrap-anywhere">{{ categoryLabel(item.key) }}</span><span class="shrink-0 tabular-nums">{{ item.count }}</span></span>
               </UiButton>
             </div>
