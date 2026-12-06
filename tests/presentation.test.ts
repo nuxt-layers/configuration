@@ -112,6 +112,20 @@ describe('semantic presentation', () => {
   })
 })
 
+describe('risk presentation', () => {
+  it('maps every risk to its approved semantic badge tone', async () => {
+    const { configurationRiskTone } = await import('../app/utils/configuration-risk-tone')
+    expect(CONFIGURATION_RISKS.map(configurationRiskTone)).toEqual(CONFIGURATION_RISKS.map(risk => ({
+      low: 'success', medium: 'info', high: 'warning', critical: 'error',
+    })[risk]))
+    const editor = readFileSync('app/components/ConfigurationSettingEditor.vue', 'utf8')
+    const changes = readFileSync('app/components/ConfigurationChangesAdmin.vue', 'utf8')
+    expect(editor).toContain('configurationRiskTone(declaration.risk)')
+    expect(editor).toContain('tone="notification"')
+    expect(changes).toContain('configurationRiskTone(change.risk)')
+  })
+})
+
 describe('text', () => {
   const has = (key: string) => key in CONFIGURATION_MESSAGES
 

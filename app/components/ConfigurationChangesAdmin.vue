@@ -57,7 +57,7 @@ async function withdraw(change: ConfigurationChange) {
           <UiSurface as="article" :labelled-by="`change-${change.changeId}`" :class="configurationClasses.stack" class="w-full min-w-0">
             <div :class="configurationClasses.row">
               <h2 :id="`change-${change.changeId}`" :class="configurationClasses.legend">{{ change.keys.map(labelOf).join(', ') }}</h2>
-              <UiBadge :tone="change.risk === 'critical' ? 'error' : change.risk === 'high' ? 'warning' : 'neutral'">{{ text(`configuration.admin.risk.${change.risk}`) }}</UiBadge>
+              <UiBadge :tone="configurationRiskTone(change.risk)">{{ text(`configuration.admin.risk.${change.risk}`) }}</UiBadge>
             </div>
             <p :class="configurationClasses.muted">{{ text('configuration.change.requested', { time: time(change.requestedAt) }) }} · {{ text(`configuration.reason-code.${change.justification.reasonCode}`) }}<template v-if="change.justification.reference"> · {{ change.justification.reference }}</template></p>
             <p :class="configurationClasses.text">{{ routeText(change) }}</p>
