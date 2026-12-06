@@ -112,6 +112,20 @@ describe('semantic presentation', () => {
   })
 })
 
+describe('risk presentation', () => {
+  it('maps every risk to its approved semantic badge tone', async () => {
+    const { configurationRiskTone } = await import('../app/utils/configuration-risk-tone')
+    expect(CONFIGURATION_RISKS.map(configurationRiskTone)).toEqual(CONFIGURATION_RISKS.map(risk => ({
+      low: 'success', medium: 'info', high: 'warning', critical: 'error',
+    })[risk]))
+    const editor = readFileSync('app/components/ConfigurationSettingEditor.vue', 'utf8')
+    const changes = readFileSync('app/components/ConfigurationChangesAdmin.vue', 'utf8')
+    expect(editor).toContain('configurationRiskTone(declaration.risk)')
+    expect(editor).toContain('tone="notification"')
+    expect(changes).toContain('configurationRiskTone(change.risk)')
+  })
+})
+
 describe('text', () => {
   const has = (key: string) => key in CONFIGURATION_MESSAGES
 
@@ -157,9 +171,18 @@ describe('text', () => {
 })
 
 describe('pages and components', () => {
+  it('groups registered setting namespaces without changing their identity', async () => {
+    const { configurationCategory } = await import('../app/utils/configuration-category')
+    expect(configurationCategory('site.name')).toBe('general')
+    expect(configurationCategory('site.default-locale')).toBe('localisation')
+    expect(configurationCategory('site.logo')).toBe('appearance')
+    expect(configurationCategory('clock.time-zone')).toBe('clock')
+    expect(configurationCategory('new-provider.setting')).toBe('new-provider')
+  })
+
   it('uses shared presentation primitives without duplicating generic controls', () => {
     const sources = globSync('app/{components,configuration-pages}/**/*.vue').map(file => readFileSync(file, 'utf8')).join('\n')
-    for (const component of ['UiButton', 'UiInput', 'UiSelectMenu', 'UiBadge', 'UiAlert', 'UiSurface']) expect(sources).toContain(`<${component}`)
+    for (const component of ['UiButton', 'UiInput', 'UiSelectMenu', 'UiBadge', 'UiAlert', 'UiSurface', 'UiWorkspace', 'UiAdaptiveRow', 'UiNavigation', 'UiEmptyState']) expect(sources).toContain(`<${component}`)
     expect(sources).not.toMatch(/<button\b|<select\b|configurationClasses\.(?:primaryButton|secondaryButton|dangerButton|badge|alertError)/)
     for (const type of ['radio', 'checkbox', 'number']) expect(sources).toContain(`type="${type}"`)
   })

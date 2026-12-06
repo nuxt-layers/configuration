@@ -12,14 +12,44 @@ const { data: view, error, refresh } = await useAsyncData(
   () => administration.readScope(props.scope),
 )
 const search = ref('')
+const category = ref('all')
+const categoryInitialised = ref(false)
+const declarations = computed(() => view.value?.declarations ?? [])
+const labelOf = (key: string) => hasConfigurationMessage(`configuration.setting.${key}`) ? text(`configuration.setting.${key}`) : key
+const categoryLabel = (key: string) => hasConfigurationMessage(`configuration.admin.category.${key}`) ? text(`configuration.admin.category.${key}`) : key
+const categories = computed(() => {
+  const counts = new Map<string, number>()
+  for (const declaration of declarations.value) {
+    const group = configurationCategory(declaration.key)
+    counts.set(group, (counts.get(group) ?? 0) + 1)
+  }
+  const order = ['general', 'localisation', 'appearance', 'organisation', 'contact', 'social', 'legal', 'seo', 'clock', 'logging', 'message-queue']
+  return [{ key: 'all', count: declarations.value.length }, ...[...counts].sort(([a], [b]) => {
+    const rank = (key: string) => order.includes(key) ? order.indexOf(key) : order.length
+    return rank(a) - rank(b) || categoryLabel(a).localeCompare(categoryLabel(b))
+  }).map(([key, count]) => ({ key, count }))]
+})
+const categoryLabels = computed(() => Object.fromEntries(categories.value.map(item => [item.key, text('configuration.admin.category-count', { category: categoryLabel(item.key), count: item.count })])))
+const searching = computed(() => !!search.value.trim())
+const currentCategory = computed({
+  get: () => searching.value ? 'all' : category.value,
+  set: value => { categoryInitialised.value = true; category.value = value; search.value = '' },
+})
+watch(categories, items => {
+  if (!categoryInitialised.value && items.length > 1) {
+    categoryInitialised.value = true
+    category.value = items.some(item => item.key === 'general') ? 'general' : 'all'
+  } else if (!items.some(item => item.key === category.value)) category.value = 'all'
+}, { immediate: true })
 const filtered = computed(() => {
   const term = search.value.trim().toLowerCase()
   return (view.value?.declarations ?? []).filter((declaration) => {
     const key = declaration.key
-    const label = hasConfigurationMessage(`configuration.setting.${key}`) ? text(`configuration.setting.${key}`) : key
-    return !term || key.toLowerCase().includes(term) || label.toLowerCase().includes(term)
+    const label = labelOf(key)
+    return term ? key.toLowerCase().includes(term) || label.toLowerCase().includes(term) : category.value === 'all' || configurationCategory(key) === category.value
   })
 })
+const visibleKeys = computed(() => new Set(filtered.value.map(item => item.key)))
 const failure = computed(() => error.value ? action.messageFor(configurationErrorOf(error.value)) : null)
 const unauthenticated = computed(() => configurationErrorOf(error.value)?.code === 'unauthenticated')
 </script>
@@ -31,25 +61,43 @@ const unauthenticated = computed(() => configurationErrorOf(error.value)?.code =
       <p v-if="unauthenticated && routes.signIn" class="mt-2"><NuxtLink :to="routes.signIn" :class="configurationClasses.link">{{ text('configuration.error.unauthenticated') }}</NuxtLink></p>
     </ConfigurationAlert>
     <template v-else-if="view">
+      <ConfigurationNavigation :scope="scope" current="settings" :pending-count="view.openChanges.length" />
+      <p :class="configurationClasses.muted" class="hidden sm:block">{{ text('configuration.admin.description') }}</p>
       <ConfigurationAlert v-if="view.closed" tone="warning" :focus-on-mount="false">{{ text('configuration.admin.closed') }}</ConfigurationAlert>
-      <p v-if="routes.changes">
-        <NuxtLink :to="{ path: routes.changes, query: { ...scope } }" :class="configurationClasses.actionLink">
-          {{ text('configuration.admin.view-changes') }} ({{ view.openChanges.length }})
-        </NuxtLink>
-      </p>
-      <p v-if="routes.history">
-        <NuxtLink :to="{ path: routes.history, query: { ...scope } }" :class="configurationClasses.actionLink">{{ text('configuration.history.title') }}</NuxtLink>
-      </p>
-      <div v-if="view.declarations.length">
-        <label for="configuration-setting-search" :class="configurationClasses.label">{{ text('configuration.admin.search') }}</label>
-        <UiInput id="configuration-setting-search" v-model="search" type="search" />
-        <p role="status" :class="configurationClasses.hint">{{ text('configuration.admin.search-results', { count: filtered.length, total: view.declarations.length }) }}</p>
-      </div>
-      <p v-if="view.declarations.length === 0">{{ text('configuration.admin.no-settings') }}</p>
-      <p v-else-if="filtered.length === 0">{{ text('configuration.admin.no-matching-settings') }}</p>
-      <ul v-else :class="configurationClasses.list">
-        <ConfigurationSettingEditor v-for="declaration in filtered" :key="declaration.key" :declaration="declaration" :view="view" :scope="scope" @changed="refresh()" />
-      </ul>
+      <UiWorkspace>
+        <template #toolbar>
+            <div v-if="view.declarations.length" class="min-w-0 w-full">
+              <label for="configuration-setting-search" class="sr-only">{{ text('configuration.admin.search') }}</label>
+              <UiInput id="configuration-setting-search" v-model="search" type="search" :placeholder="text('configuration.admin.search-placeholder')" class="mt-0! min-h-[44px]!" aria-describedby="configuration-search-hint" />
+              <p id="configuration-search-hint" class="sr-only">{{ text('configuration.admin.search-hint') }}</p>
+            </div>
+        </template>
+        <template v-if="declarations.length" #navigation>
+          <nav v-if="declarations.length" :aria-label="text('configuration.admin.categories')">
+            <div class="@min-[48rem]/workspace:hidden">
+              <label for="configuration-category" :class="configurationClasses.label">{{ text('configuration.admin.categories') }}</label>
+              <UiSelectMenu id="configuration-category" v-model="currentCategory" :items="categories.map(item => item.key)" :item-labels="categoryLabels" class="mt-1 block min-h-[44px] w-full" />
+            </div>
+            <div class="hidden @min-[48rem]/workspace:flex min-w-0 flex-col gap-step-2xs">
+              <p :class="configurationClasses.label">{{ text('configuration.admin.categories') }}</p>
+              <UiButton v-for="item in categories" :key="item.key" type="button" variant="quiet" :aria-pressed="currentCategory === item.key" touch-target class="w-full min-w-0 text-start" @click="currentCategory = item.key">
+                <span class="flex w-full min-w-0 items-center gap-step-sm"><ConfigurationNavigationIcon :name="item.key" /><span class="min-w-0 flex-1 wrap-anywhere">{{ categoryLabel(item.key) }}</span><span class="shrink-0 tabular-nums">({{ item.count }})</span></span>
+              </UiButton>
+            </div>
+          </nav>
+        </template>
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-baseline justify-between gap-step-xs">
+            <p :class="configurationClasses.sectionTitle" class="mb-0!">{{ searching ? text('configuration.admin.search-all') : categoryLabel(currentCategory) }}</p>
+            <p role="status" :class="configurationClasses.hint">{{ text('configuration.admin.search-results', { count: filtered.length, total: view.declarations.length }) }}</p>
+          </div>
+          <UiEmptyState v-if="view.declarations.length === 0" :title="text('configuration.admin.no-settings')"><template #icon><ConfigurationNavigationIcon name="general" class="size-8!" /></template></UiEmptyState>
+          <UiEmptyState v-else-if="filtered.length === 0" :title="text('configuration.admin.no-matching-settings')"><template #icon><ConfigurationNavigationIcon name="search" class="size-8!" /></template></UiEmptyState>
+          <ul v-if="view.declarations.length" v-show="filtered.length" :class="configurationClasses.list">
+            <ConfigurationSettingEditor v-for="declaration in declarations" v-show="visibleKeys.has(declaration.key)" :key="declaration.key" :declaration="declaration" :view="view" :scope="scope" @changed="refresh()" />
+          </ul>
+        </div>
+      </UiWorkspace>
     </template>
   </div>
 </template>

@@ -75,7 +75,7 @@ const describedBy = computed(() => props.hint || kind.value === 'lines' ? `${pro
 </script>
 
 <template>
-  <fieldset v-if="kind === 'group'" :class="configurationClasses.fieldset">
+  <fieldset v-if="kind === 'group'" :class="configurationClasses.fieldset" class="min-w-0">
     <legend :class="configurationClasses.legend">{{ label }}</legend>
     <ConfigurationValueField
       v-for="(child, name) in schema.properties"
@@ -89,7 +89,7 @@ const describedBy = computed(() => props.hint || kind.value === 'lines' ? `${pro
     />
   </fieldset>
 
-  <fieldset v-else-if="kind === 'list'" :class="configurationClasses.fieldset">
+  <fieldset v-else-if="kind === 'list'" :class="configurationClasses.fieldset" class="min-w-0">
     <legend :class="configurationClasses.legend">{{ label }}</legend>
     <div v-for="(item, index) in items" :key="index" :class="configurationClasses.stack">
       <ConfigurationValueField
@@ -100,11 +100,11 @@ const describedBy = computed(() => props.hint || kind.value === 'lines' ? `${pro
         @update:model-value="value => setItem(index, value)"
       />
       <div :class="configurationClasses.row">
-        <UiButton type="button" variant="secondary" @click="removeItem(index)">{{ text('configuration.common.remove') }}</UiButton>
+        <UiButton touch-target type="button" variant="secondary" @click="removeItem(index)">{{ text('configuration.common.remove') }}</UiButton>
       </div>
     </div>
     <div :class="configurationClasses.row">
-      <UiButton type="button" variant="secondary" @click="addItem">{{ text('configuration.common.add') }}</UiButton>
+      <UiButton touch-target type="button" variant="secondary" @click="addItem">{{ text('configuration.common.add') }}</UiButton>
     </div>
   </fieldset>
 
@@ -115,8 +115,8 @@ const describedBy = computed(() => props.hint || kind.value === 'lines' ? `${pro
 
   <div v-else>
     <label :for="id" :class="configurationClasses.label">{{ label }}</label>
-    <UiSelectMenu v-if="kind === 'choice'" :id="id" v-model="textValue" :items="schema.enum ?? []" :item-labels="choiceLabels" empty-option class="mt-1 block w-full" :required="required" :aria-describedby="describedBy" />
-    <UiInput v-else-if="kind === 'text'" :id="id" v-model="textValue" :type="schema.format === 'email' ? 'email' : 'text'" :required="required" :aria-describedby="describedBy" />
+    <UiSelectMenu v-if="kind === 'choice'" :id="id" v-model="textValue" :items="schema.enum ?? []" :item-labels="choiceLabels" empty-option class="mt-1 block min-h-[44px] w-full" :required="required" :aria-describedby="describedBy" />
+    <UiInput class="min-h-[44px]!" v-else-if="kind === 'text'" :id="id" v-model="textValue" :type="schema.format === 'email' ? 'email' : 'text'" :required="required" :aria-describedby="describedBy" />
     <input v-else-if="kind === 'number'" :id="id" v-model="numberValue" type="number" :class="configurationClasses.input" :required="required" :aria-describedby="describedBy">
     <textarea v-else-if="kind === 'lines'" :id="id" v-model="lines" rows="4" :class="configurationClasses.input" :aria-describedby="describedBy" />
     <textarea v-else :id="id" v-model="json" rows="6" :class="configurationClasses.input" :aria-describedby="describedBy" />

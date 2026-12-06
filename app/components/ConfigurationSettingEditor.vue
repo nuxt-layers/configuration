@@ -38,13 +38,31 @@ const reasonCode = ref<string>('update')
 const reference = ref('')
 const notice = ref<string | null>(null)
 
-function edit() {
+const form = ref<HTMLFormElement | null>(null)
+const editButtonId = computed(() => `${domId.value}-edit`)
+async function restoreEditFocus() {
+  await nextTick()
+  document.getElementById(editButtonId.value)?.focus()
+}
+async function cancelEdit() {
+  if (action.pending.value) return
+  editing.value = false
+  action.error.value = null
+  await restoreEditFocus()
+}
+
+async function edit() {
   reviewedDigest.value = props.view.digests[key.value] ?? null
   reviewedRevision.value = props.view.storedRevisions?.[key.value] ?? null
   reviewedMigration.value = !!migrationRequired.value
   draft.value = structuredClone(toRaw(props.view.values[key.value] ?? inForce.value))
   notice.value = null
+  reasonCode.value = 'update'
+  reference.value = ''
+  action.error.value = null
   editing.value = true
+  await nextTick()
+  form.value?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea, button')?.focus()
 }
 
 function target(): Record<string, string> {
@@ -86,6 +104,7 @@ async function send(value: unknown) {
         : text('configuration.admin.awaiting-owner', { time })
   editing.value = false
   emit('changed')
+  await restoreEditFocus()
 }
 
 const save = () => send(pruneConfigurationValue(draft.value) ?? null)
@@ -94,44 +113,52 @@ const clear = () => send(null)
 
 <template>
   <li :class="configurationClasses.listItem">
-    <div :class="configurationClasses.stack" class="w-full">
-      <div :class="configurationClasses.row">
-        <h2 :id="`${domId}-label`" :class="configurationClasses.legend">{{ label }}</h2>
-        <UiBadge>{{ text(scope.scope === 'account' ? `configuration.admin.account-risk.${declaration.risk}` : `configuration.admin.risk.${declaration.risk}`) }}</UiBadge>
-        <UiBadge v-if="pending">{{ text('configuration.admin.pending') }}</UiBadge>
-      </div>
-      <ConfigurationAlert v-if="migrationRequired" tone="error" :focus-on-mount="false">{{ text('configuration.admin.migration-required') }}</ConfigurationAlert>
-      <p :class="configurationClasses.text">{{ summariseConfigurationValue(inForce) || text('configuration.admin.not-set') }}</p>
-      <p :class="configurationClasses.muted">{{ where }}</p>
-      <p v-if="view.inForce?.revisions?.[key]" :class="configurationClasses.muted">
-        {{ text('configuration.admin.definition-version', { version: view.inForce.revisions[key]?.definitionVersion ?? text('configuration.admin.unknown-version') }) }}
-        · {{ text(`configuration.admin.qualification.${view.inForce.revisions[key]?.qualification}`) }}
-      </p>
-
-      <ConfigurationAlert v-if="action.error.value" tone="error">{{ action.error.value }}</ConfigurationAlert>
-      <ConfigurationAlert v-if="notice" tone="success" :focus-on-mount="false">{{ notice }}</ConfigurationAlert>
-
-      <div v-if="!editing && !view.closed" :class="configurationClasses.row">
-        <UiButton type="button" variant="secondary" :aria-describedby="`${domId}-label`" :disabled="action.disabled.value" @click="edit">{{ text(migrationRequired ? 'configuration.admin.migrate' : 'configuration.common.edit') }}</UiButton>
-      </div>
-
-      <form v-if="editing" :class="configurationClasses.stack" novalidate @submit.prevent="save">
-        <ConfigurationValueField :id="`${domId}-value`" v-model="draft" :schema="declaration.schema" :label="label" />
-        <div>
-          <label :for="`${domId}-reason`" :class="configurationClasses.label">{{ text('configuration.admin.reason') }}</label>
-          <UiSelectMenu :id="`${domId}-reason`" v-model="reasonCode" :items="REASONS" :item-labels="reasonLabels" class="mt-1 block w-full" />
-        </div>
-        <div>
-          <label :for="`${domId}-reference`" :class="configurationClasses.label">{{ text('configuration.admin.reference') }}</label>
-          <UiInput :id="`${domId}-reference`" v-model="reference" type="text" :aria-describedby="`${domId}-reference-hint`" />
-          <p :id="`${domId}-reference-hint`" :class="configurationClasses.hint">{{ text('configuration.admin.reference-hint') }}</p>
-        </div>
+    <UiAdaptiveRow>
+      <div class="min-w-0 space-y-step-xs">
         <div :class="configurationClasses.row">
-          <UiButton type="submit" variant="primary" :disabled="action.disabled.value">{{ text('configuration.common.save') }}</UiButton>
-          <UiButton v-if="setHere" type="button" variant="danger" :disabled="action.disabled.value" @click="clear">{{ text('configuration.admin.clear') }}</UiButton>
-          <UiButton type="button" variant="secondary" @click="editing = false">{{ text('configuration.common.cancel') }}</UiButton>
+          <h2 :id="`${domId}-label`" :class="configurationClasses.legend">{{ label }}</h2>
+          <UiBadge class="wrap-anywhere" :tone="configurationRiskTone(declaration.risk)">{{ text(scope.scope === 'account' ? `configuration.admin.account-risk.${declaration.risk}` : `configuration.admin.risk.${declaration.risk}`) }}</UiBadge>
+          <UiBadge v-if="pending" class="wrap-anywhere" tone="notification">{{ text('configuration.admin.pending') }}</UiBadge>
         </div>
-      </form>
-    </div>
+        <p v-if="label !== key && declaration.owner !== 'configuration'" :class="configurationClasses.muted" class="break-all">{{ key }}</p>
+        <p :class="configurationClasses.text" class="font-medium">{{ summariseConfigurationValue(inForce) || text('configuration.admin.not-set') }}</p>
+        <div v-if="setHere || provenance || view.inForce?.revisions?.[key]" :class="configurationClasses.muted" class="flex flex-wrap gap-x-step-sm gap-y-step-xs">
+          <span v-if="setHere || provenance">{{ where }}</span>
+          <span v-if="view.inForce?.revisions?.[key]">
+            {{ text('configuration.admin.definition-version', { version: view.inForce.revisions[key]?.definitionVersion ?? text('configuration.admin.unknown-version') }) }}
+            · {{ text(`configuration.admin.qualification.${view.inForce.revisions[key]?.qualification}`) }}
+          </span>
+        </div>
+      </div>
+      <template v-if="!editing && !view.closed" #actions>
+        <UiButton class="w-full @min-[34rem]/row:w-auto" :id="editButtonId" type="button" variant="secondary" touch-target :aria-describedby="`${domId}-label`" :disabled="action.disabled.value" @click="edit"><span class="flex items-center gap-step-xs"><ConfigurationNavigationIcon name="edit" />{{ text(migrationRequired ? 'configuration.admin.migrate' : 'configuration.common.edit') }}</span></UiButton>
+      </template>
+      <template v-if="migrationRequired || action.error.value || notice || editing" #details>
+        <div :class="configurationClasses.stack">
+          <ConfigurationAlert v-if="migrationRequired" tone="error" :focus-on-mount="false">{{ text('configuration.admin.migration-required') }}</ConfigurationAlert>
+          <ConfigurationAlert v-if="action.error.value" tone="error">{{ action.error.value }}</ConfigurationAlert>
+          <ConfigurationAlert v-if="notice" tone="success" :focus-on-mount="false">{{ notice }}</ConfigurationAlert>
+          <UiSurface v-if="editing" as="div" class="w-full max-w-[44rem]">
+            <form ref="form" :class="configurationClasses.stack" :aria-label="text('configuration.admin.edit-title', { setting: label })" novalidate @submit.prevent="save">
+              <ConfigurationValueField :id="`${domId}-value`" v-model="draft" :schema="declaration.schema" :label="label" />
+              <div>
+                <label :for="`${domId}-reason`" :class="configurationClasses.label">{{ text('configuration.admin.reason') }}</label>
+                <UiSelectMenu :id="`${domId}-reason`" v-model="reasonCode" :items="REASONS" :item-labels="reasonLabels" class="mt-1 block min-h-[44px] w-full" />
+              </div>
+              <div>
+                <label :for="`${domId}-reference`" :class="configurationClasses.label">{{ text('configuration.admin.reference') }}</label>
+                <UiInput :id="`${domId}-reference`" v-model="reference" type="text" class="min-h-[44px]!" :aria-describedby="`${domId}-reference-hint`" />
+                <p :id="`${domId}-reference-hint`" :class="configurationClasses.hint">{{ text('configuration.admin.reference-hint') }}</p>
+              </div>
+              <div :class="configurationClasses.row">
+                <UiButton type="submit" variant="primary" touch-target :disabled="action.disabled.value">{{ text('configuration.common.save') }}</UiButton>
+                <UiButton v-if="setHere" type="button" variant="danger" touch-target :disabled="action.disabled.value" @click="clear">{{ text('configuration.admin.clear') }}</UiButton>
+                <UiButton type="button" variant="secondary" touch-target :disabled="action.pending.value" @click="cancelEdit">{{ text('configuration.common.cancel') }}</UiButton>
+              </div>
+            </form>
+          </UiSurface>
+        </div>
+      </template>
+    </UiAdaptiveRow>
   </li>
 </template>

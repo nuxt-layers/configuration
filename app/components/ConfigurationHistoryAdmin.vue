@@ -5,7 +5,6 @@ const props = defineProps<{ scope: ConfigurationAdminScope }>()
 const administration = useConfigurationAdministration()
 const action = useConfigurationAction()
 const text = action.text
-const routes = useConfigurationRoutes()
 const { data: entries, error, status, refresh } = await useAsyncData(
   () => `configuration-history:${JSON.stringify(props.scope)}`,
   () => administration.history(props.scope),
@@ -13,12 +12,26 @@ const { data: entries, error, status, refresh } = await useAsyncData(
 const failure = computed(() => error.value ? action.messageFor(configurationErrorOf(error.value)) : null)
 const selected = ref<{ entry: ConfigurationHistoryEntry, view: ConfigurationScopeView, scope: ConfigurationAdminScope } | null>(null)
 const reference = ref('')
-const notice = ref<string | null>(null)
+const search = ref('')
 const labelOf = (key: string) => hasConfigurationMessage(`configuration.setting.${key}`) ? text(`configuration.setting.${key}`) : key
+const filteredEntries = computed(() => {
+  const term = search.value.trim().toLowerCase()
+  return (entries.value ?? []).filter(entry => !term || entry.key.toLowerCase().includes(term) || labelOf(entry.key).toLowerCase().includes(term))
+})
+const reviewForm = ref<HTMLFormElement | null>(null)
+const reviewTrigger = ref<HTMLElement | null>(null)
+async function cancelReview() {
+  if (action.pending.value) return
+  selected.value = null
+  await nextTick()
+  reviewTrigger.value?.focus()
+}
+const notice = ref<string | null>(null)
 
 watch(() => JSON.stringify(props.scope), () => { selected.value = null; notice.value = null; reference.value = '' })
 
-async function review(entry: ConfigurationHistoryEntry) {
+async function review(entry: ConfigurationHistoryEntry, event: MouseEvent) {
+  reviewTrigger.value = event.currentTarget as HTMLElement
   selected.value = null
   notice.value = null
   reference.value = ''
@@ -31,6 +44,8 @@ async function review(entry: ConfigurationHistoryEntry) {
     return
   }
   selected.value = { entry, view, scope }
+  await nextTick()
+  reviewForm.value?.querySelector<HTMLElement>('input')?.focus()
 }
 
 async function rollback() {
@@ -58,19 +73,21 @@ async function rollback() {
   }
   notice.value = text(change.status === 'applied' ? 'configuration.history.rollback-applied' : 'configuration.history.rollback-requested')
   await refresh()
+  await nextTick()
+  reviewTrigger.value?.focus()
 }
 </script>
 
 <template>
   <div :class="configurationClasses.stack">
-    <div :class="configurationClasses.row">
-      <NuxtLink v-if="routes.settings" :to="{ path: routes.settings, query: { ...scope } }" :class="configurationClasses.actionLink">{{ text('configuration.admin.view-settings') }}</NuxtLink>
-      <NuxtLink v-if="routes.changes" :to="{ path: routes.changes, query: { ...scope } }" :class="configurationClasses.actionLink">{{ text('configuration.admin.view-changes') }}</NuxtLink>
-      <UiButton type="button" variant="secondary" :disabled="status === 'pending'" @click="refresh()">{{ text('configuration.history.refresh') }}</UiButton>
+    <ConfigurationNavigation v-if="entries && !failure" :scope="scope" current="history" />
+    <div v-if="entries && !failure" class="flex min-w-0 flex-wrap items-center justify-between gap-step-sm">
+      <p :class="configurationClasses.muted">{{ text('configuration.history.limit') }}</p>
+      <UiButton touch-target type="button" variant="secondary" :disabled="status === 'pending'" @click="refresh()"><span class="flex items-center gap-step-xs"><ConfigurationNavigationIcon name="refresh" />{{ text('configuration.history.refresh') }}</span></UiButton>
     </div>
     <ConfigurationAlert v-if="action.error.value" tone="error">{{ action.error.value }}</ConfigurationAlert>
     <ConfigurationAlert v-if="notice" tone="success" :focus-on-mount="false">{{ notice }}</ConfigurationAlert>
-    <form v-if="selected" :class="configurationClasses.stack" @submit.prevent="rollback">
+    <UiSurface v-if="selected" as="div" class="w-full max-w-[44rem]"><form ref="reviewForm" :class="configurationClasses.stack" @submit.prevent="rollback">
       <h2 :class="configurationClasses.legend">{{ text('configuration.history.rollback-review') }} — {{ labelOf(selected.entry.key) }}</h2>
       <dl :class="configurationClasses.definitions">
         <dt :class="configurationClasses.term">{{ text('configuration.history.rollback-current') }}</dt>
@@ -80,20 +97,29 @@ async function rollback() {
       </dl>
       <p>{{ text('configuration.history.rollback-warning') }}</p>
       <label for="configuration-rollback-reference" :class="configurationClasses.label">{{ text('configuration.admin.reference') }}</label>
-      <UiInput id="configuration-rollback-reference" v-model="reference" maxlength="200" />
+      <UiInput class="min-h-[44px]!" id="configuration-rollback-reference" v-model="reference" maxlength="200" />
       <div :class="configurationClasses.row">
-        <UiButton type="submit" variant="primary" :disabled="action.disabled.value">{{ text('configuration.history.rollback-submit') }}</UiButton>
-        <UiButton type="button" variant="secondary" @click="selected = null">{{ text('configuration.common.cancel') }}</UiButton>
+        <UiButton touch-target type="submit" variant="primary" :disabled="action.disabled.value">{{ text('configuration.history.rollback-submit') }}</UiButton>
+        <UiButton touch-target type="button" variant="secondary" :disabled="action.pending.value" @click="cancelReview">{{ text('configuration.common.cancel') }}</UiButton>
       </div>
-    </form>
+    </form></UiSurface>
     <p v-if="status === 'pending'" role="status">{{ text('configuration.common.loading') }}</p>
     <ConfigurationAlert v-else-if="failure" tone="error">{{ failure }}</ConfigurationAlert>
     <template v-else-if="entries">
-      <p :class="configurationClasses.muted">{{ text('configuration.history.limit') }}</p>
-      <p v-if="entries.length === 0">{{ text('configuration.history.empty') }}</p>
-      <ul v-else :class="configurationClasses.list">
-        <li v-for="entry in entries" :key="`${entry.changeId}:${entry.key}`" :class="configurationClasses.listItem">
-          <article :class="configurationClasses.stack" class="w-full">
+      <UiEmptyState v-if="entries.length === 0" :title="text('configuration.history.empty')" :description="text('configuration.history.empty-description')">
+        <template #icon><ConfigurationNavigationIcon name="history" class="size-8!" /></template>
+      </UiEmptyState>
+      <div v-else>
+        <label for="configuration-history-search" :class="configurationClasses.label">{{ text('configuration.history.search') }}</label>
+        <UiInput id="configuration-history-search" v-model="search" type="search" class="min-h-[44px]!" />
+        <p :class="configurationClasses.hint">{{ text('configuration.history.search-results', { count: filteredEntries.length, total: entries.length }) }}</p>
+        <UiEmptyState v-if="!filteredEntries.length" :title="text('configuration.history.no-matches')">
+          <template #icon><ConfigurationNavigationIcon name="search" class="size-8!" /></template>
+        </UiEmptyState>
+      </div>
+      <ul v-if="filteredEntries.length" :class="configurationClasses.list">
+        <li v-for="entry in filteredEntries" :key="`${entry.changeId}:${entry.key}`" :class="configurationClasses.listItem">
+          <UiSurface as="article" :class="configurationClasses.stack" class="w-full min-w-0">
             <h2 :class="configurationClasses.legend">{{ labelOf(entry.key) }}</h2>
             <time :datetime="entry.appliedAt" :class="configurationClasses.muted">{{ text('configuration.common.utc', { time: formatConfigurationTime(entry.appliedAt) }) }}</time>
             <dl :class="configurationClasses.definitions">
@@ -110,8 +136,8 @@ async function rollback() {
                 <dd :class="configurationClasses.definition">{{ text(`configuration.history.transition.${entry.transition.kind}`) }}</dd>
               </template>
             </dl>
-            <UiButton type="button" variant="secondary" :disabled="action.disabled.value" @click="review(entry)">{{ text('configuration.history.rollback-review') }}</UiButton>
-          </article>
+            <UiButton touch-target type="button" variant="secondary" :disabled="action.disabled.value" @click="review(entry, $event)">{{ text('configuration.history.rollback-review') }}</UiButton>
+          </UiSurface>
         </li>
       </ul>
     </template>
