@@ -426,6 +426,21 @@ function resolveHistorical(caller: ConfigurationSubject, input: { context: Scope
 
 The validator context gains an optional `effective?: { inherited?: unknown }`, the value that would apply without the candidate, so that an owner can allow narrowing only. Validators must accept its absence by refusing anything they cannot judge.
 
+### Qualified Message Queue policy snapshot (target v2)
+
+Existing `defineConfigurationSetting` and `resolveScopeEffective(caller,{context,keys,atomicRequired:true})` remain unchanged. The MQ owner registers its twelve integer definitions, server visibility, version 1, exact bounds and cross-key base/max retry constraint. The bounds, defaults and authority for each are owned by Message Queue: *Configuration* (§5.1) in the entry *Message Queue conceptual design* of [RESOURCES.md](RESOURCES.md). Configuration enforces them only through the registered declarations. The keys are: max-claim-bytes, max-fanout, max-active-deliveries, max-custody, max-attempts, max-replays, retry-base-seconds, retry-max-seconds, retention-days, worker-concurrency, metadata-retention-days, backup-retention-days (all prefixed message-queue.). worker-concurrency and backup-retention-days allow platform scope only; remaining keys platform/tenant. No group/account/resource override. A tenant snapshot includes the inherited platform-only keys; no tenant substitute or partial fallback. Installation uses platform scope within the verified installation, never a fabricated tenant.
+
+```ts
+type QualifiedScopeSnapshot = ScopeEffectiveAnswer & { installationId:string; validUntil:Instant;
+  evidenceRef:string }
+function resolveQualifiedScopeSnapshot(caller: ConfigurationSubject, input:{
+  context:Extract<ScopeContext,{kind:'platform'|'tenant'}>;
+  keys:readonly string[]; atomicRequired:true
+}):Promise<QualifiedScopeSnapshot>
+```
+
+This additive target refinement of effective-settings uses one atomic revision, current active scope and independently verified caller. Exact unique requested keys must all have status effective, source revision, definitionVersion and qualified value; unknown, absent, stale, conflicting or unconfigured required entry makes completeness unavailable. EvidenceRef binds exact installation, scope, requested keys, snapshot revision and observation; validUntil is the earliest current source/authority validity, next known transition, or `limits.snapshotValiditySeconds` after observation, which policy defines. Re-read to confirm matching complete revision immediately before application and do not extend a stale answer. Definitions remain owner-owned; Configuration does not enforce MQ business retry or retention conditions beyond registered constraints, never reads MQ tables or waits for MQ. The old v1 map and existing v2 qualified reads are not changed.
+
 ## Resource contexts
 
 `getConfigurationResources(): ResourceSettings<ConfigurationSubject>` is the server entry. A domain registers its own resource types; registration is trusted, server-side and at startup, with one owner per type. It reconciles Booking's need for offering and pool settings.
@@ -697,6 +712,7 @@ interface ConfigurationLimits {          // every member must be defined
   pendingPerInstallation: Limit; pendingPerTenant: Limit; maintenanceBatch: Limit
   maintenanceIntervalSeconds: number; retryMinSeconds: number; retryMaxSeconds: number
   providerTimeoutMs: number; publicCacheSeconds: number
+  snapshotValiditySeconds: number       // longest life of a qualified scope snapshot
 }
 type AssuranceRequirement = 'none' | { level: 'aal1' | 'aal2' | 'aal3'; phishingResistant: boolean; maxAgeSeconds: Limit }
 type ProcedureFacts = { operation: 'change' | 'rollback' | 'definition-migration' | 'import' | 'read' | 'administration'
@@ -862,6 +878,7 @@ These need their owners; do not settle them locally.
 | Authorisation, Authentication, Identity | Their current contracts have moved on since the bundled adapters were typed; the host's type check is the proof, and service assertions have no human level |
 | Booking | Resource contexts above answer its proposal; Booking's own binding shape maps to them in the host |
 | Attendance | Its `read({ tenantId, keys })` port maps to `getConfiguration` or `resolveScopeEffective`; narrowing-only validation needs `effective.inherited` |
+| Message Queue | Its design registers twelve settings; its published contract (entry *Message Queue contract* in [RESOURCES.md](RESOURCES.md)) declares nine and omits `worker-concurrency`, `metadata-retention-days` and `backup-retention-days` |
 | Audit | Producer source and event definitions must be registered with Audit before the `evidence` port is usable |
 | Release | No tag or package version exists, although [the roadmap](docs/roadmap.md) records earlier version numbers |
 
@@ -874,19 +891,3 @@ These need their owners; do not settle them locally.
 - Group values are never served anonymously, and `members` group values need membership of that group, not an ancestor.
 - Service identities never request or approve.
 - Account settings must not describe the person: names, contact details, locale, time zone and theme are Profile's.
-
-
-### Qualified Message Queue policy snapshot (target v2)
-
-Existing `defineConfigurationSetting` and `resolveScopeEffective(caller,{context,keys,atomicRequired:true})` remain unchanged. The MQ owner registers its twelve integer definitions, server visibility, version 1, exact bounds and cross-key base/max retry constraint: max-claim-bytes, max-fanout, max-active-deliveries, max-custody, max-attempts, max-replays, retry-base-seconds, retry-max-seconds, retention-days, worker-concurrency, metadata-retention-days, backup-retention-days (all prefixed message-queue.). worker-concurrency and backup-retention-days allow platform scope only; remaining keys platform/tenant. No group/account/resource override. A tenant snapshot includes the inherited platform-only keys; no tenant substitute or partial fallback. Installation uses platform scope within the verified installation, never a fabricated tenant.
-
-```ts
-type QualifiedScopeSnapshot = ScopeEffectiveAnswer & { installationId:string; validUntil:Instant;
-  evidenceRef:string }
-function resolveQualifiedScopeSnapshot(caller: ConfigurationSubject, input:{
-  context:Extract<ScopeContext,{kind:'platform'|'tenant'}>;
-  keys:readonly string[]; atomicRequired:true
-}):Promise<QualifiedScopeSnapshot>
-```
-
-This additive target refinement of effective-settings uses one atomic revision, current active scope and independently verified caller. Exact unique requested keys must all have status effective, source revision, definitionVersion and qualified value; unknown, absent, stale, conflicting or unconfigured required entry makes completeness unavailable. EvidenceRef binds exact installation, scope, requested keys, snapshot revision and observation; validUntil is the earliest current source/authority validity, next known transition, or configured bounded validity (never later than 30 seconds after observation). Re-read to confirm matching complete revision immediately before application and do not extend a stale answer. Definitions remain owner-owned; Configuration does not enforce MQ business retry or retention conditions beyond registered constraints, never reads MQ tables or waits for MQ. The old v1 map and existing v2 qualified reads are not changed.
