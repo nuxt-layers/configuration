@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "1",
+  "name": "@nuxt-layers/configuration",
+  "version": "0.0.0",
+  "classification": "foundation",
+  "status": "target-contract",
+  "provides": [
+    {
+      "capability": "Configuration",
+      "contractVersion": "1",
+      "interfaces": [
+        "setting-declaration",
+        "effective-settings",
+        "setting-change",
+        "approval-history",
+        "configuration-revision",
+        "configuration-presentation",
+        "configuration-events",
+        "configuration-reporting",
+        "help-resources",
+        "internationalisation-resources",
+        "configuration-http",
+        "configuration-errors",
+        "configuration-lifecycle",
+        "configuration-resource-context"
+      ]
+    }
+  ],
+  "requires": [
+    { "capability": "ErrorNormalisation", "contractVersion": "^1", "optional": false, "interfaces": ["normalise-error"], "purpose": "Safe error projection." },
+    { "capability": "Identity", "contractVersion": "^1", "optional": false, "interfaces": ["directory-query", "standing-query", "governance-facts"], "purpose": "Scope, lineage, standing, governance facts and lifecycle events, through host ports." },
+    { "capability": "Authentication", "contractVersion": "^1", "optional": false, "interfaces": ["authentication-assertion"], "purpose": "Verified caller and assurance, through the subject resolver." },
+    { "capability": "Authorisation", "contractVersion": "^5", "optional": false, "interfaces": ["access-decision"], "purpose": "Current scoped decisions through the access port; the host binds the provider's current calls." },
+    { "capability": "Clock", "contractVersion": "^1", "optional": false, "interfaces": ["current-time", "temporal-validation"], "purpose": "Qualified current time supplied through the clock port." },
+    { "capability": "UuidGenerator", "contractVersion": null, "contractStatus": "unpublished", "optional": false, "interfaces": ["generate-uuid"], "purpose": "Target identifier port; version 1 generates its own UUIDv7 values." },
+    { "capability": "Cryptographic", "contractVersion": "^1", "optional": false, "interfaces": ["content-digests"], "purpose": "Target commitment integrity; version 1 computes SHA-256 itself." },
+    { "capability": "Audit", "contractVersion": "^1", "optional": false, "interfaces": ["evidence-intake"], "purpose": "Independent evidence through the target evidence port, required where accountability applies." },
+    { "capability": "Policy", "contractVersion": null, "contractStatus": "unpublished", "optional": true, "interfaces": ["policy-evaluation"], "purpose": "Procedure applicability in governed mode." },
+    { "capability": "Workflow", "contractVersion": null, "contractStatus": "unpublished", "optional": true, "interfaces": ["approval-outcome", "approval-decision"], "purpose": "Completion of policy-mandated procedure." },
+    { "capability": "LegalCompliance", "contractVersion": null, "contractStatus": "unpublished", "optional": true, "interfaces": ["qualified-constraint"], "purpose": "Applicable legal restrictions and holds." },
+    { "capability": "Privacy", "contractVersion": null, "contractStatus": "unpublished", "optional": true, "interfaces": ["disclosure-constraint", "retention-coordination"], "purpose": "Disclosure, retention and hold constraints." },
+    { "capability": "Scheduler", "contractVersion": null, "contractStatus": "unpublished", "optional": true, "interfaces": ["schedule-registration", "occurrence-dispatch"], "purpose": "Unattended maintenance; otherwise a host lifecycle trigger." },
+    { "capability": "Logging", "contractVersion": null, "contractStatus": "unpublished", "optional": true, "interfaces": ["diagnostic-intake"], "purpose": "Safe diagnostics." },
+    { "capability": "Observability", "contractVersion": null, "contractStatus": "unpublished", "optional": true, "interfaces": ["signal-intake"], "purpose": "Health and measurements." },
+    { "capability": "SemanticPresentationTheme", "contractVersion": "^1", "optional": true, "interfaces": ["effective-theme"], "purpose": "Required by the optional screens." },
+    { "capability": "UI", "contractVersion": "^1", "optional": true, "interfaces": ["component-library"], "purpose": "Required by the optional screens." },
+    { "capability": "Integrations", "contractVersion": null, "contractStatus": "unpublished", "optional": true, "interfaces": ["connection-management"], "purpose": "Admissibility of declared provider references." },
+    { "capability": "SiteHosting", "contractVersion": null, "contractStatus": "unpublished", "optional": true, "interfaces": ["site-binding"], "purpose": "Verified host-name binding." },
+    { "capability": "Caching", "contractVersion": null, "contractStatus": "unpublished", "optional": true, "interfaces": ["cache-read", "cache-write"], "purpose": "Revision-fenced projection acceleration." }
+  ],
+  "publicExports": [".", "./contracts", "./tailwind.css", "./migrations"],
+  "ports": [
+    { "port": "database", "optional": false, "purpose": "Scoped PostgreSQL pool and runtime role" },
+    { "port": "subjectResolver", "optional": false, "purpose": "Signed-in subject and assurance" },
+    { "port": "directory", "optional": false },
+    { "port": "governance", "optional": false },
+    { "port": "access", "optional": false },
+    { "port": "platformGroupId", "optional": false },
+    { "port": "tenants", "optional": true, "purpose": "Else tenant states from Identity events" },
+    { "port": "clock", "optional": true, "purpose": "Else the system clock in version 1" },
+    { "port": "procedure", "optional": true, "purpose": "Target governed mode" },
+    { "port": "siteBinding", "optional": true, "purpose": "Target verified host binding" },
+    { "port": "evidence", "optional": true, "purpose": "Target independent evidence admission" },
+    { "port": "constraints", "optional": true, "purpose": "Target legal and privacy restrictions" },
+    { "port": "ids", "optional": true, "purpose": "Target identifier generation" },
+    { "port": "references", "optional": true, "purpose": "Target theme, asset and host-name validation" },
+    { "port": "diagnostics", "optional": true, "purpose": "Target diagnostic sink" }
+  ],
+  "integration": {
+    "composition": "one composeConfiguration call after an operator runs the migrations",
+    "consumers": "host fills their ports from server functions or use HTTP and events; never read the configuration schema"
+  }
+}

@@ -1,16 +1,79 @@
-# Configuration Host Contract
+# Configuration public contract
 
-Configuration 0.0.0 (contract version 1). Compose using the public startup operation below. Identity, Authorisation and Authentication retain their own authority; Configuration consumes their public ports. Full ADR-0012 acceptance remains pending.
+> **In short:** a Nuxt 4 layer that holds declared, typed settings for a platform, its tenants, their groups and each person's own account, resolves the value in force, and changes it only through recorded, rule-checked requests.
 
-## Install
+| Item | Status |
+|---|---|
+| Contract version 1 (Parts A and C) | Implemented in this repository and frozen for 1.x; no verification was run for this document, and acceptance under the current architecture is pending |
+| Target additions (Part B) | Approved design, specified here; **not implemented**. Importing or calling them fails until a release provides them |
+| Release | None: package version `0.0.0`, no tag |
+| Capability compatibility | `Configuration` 1 |
 
-Declare `@nuxt-layers/error-normalisation` directly in the consuming host's dependencies using the accepted Git commit (currently `github:nuxt-layers/error-normalisation#313246a8dad9ebba384c5ff720d88ffff6e4ce49`, package version `0.1.0`). It is a required peer of this artefact, not an implicit transitive Git dependency. Standalone development uses the same pinned dev dependency. Keep pnpm's `blockExoticSubdeps` and frozen-lockfile checks enabled.
+This document is the only integration handover: consumers, hosts, implementers and test substitutes need nothing else from this repository's source. *Must*, *never* and *only* are requirements on an implementation or, where stated, on a consumer.
 
-```json
-"@nuxt-layers/configuration": "github:nuxt-layers/configuration#master"
+## Contents
+
+- [Purpose and boundaries](#purpose-and-boundaries)
+- [Compatibility and modes](#compatibility-and-modes)
+- Part A, contract version 1: [install](#install-and-compose) · [host settings](#host-settings) · [scopes](#scopes-precedence-and-visibility) · [declarations](#declaring-a-setting) · [catalogue](#native-catalogue) · [types](#public-types) · [server](#server-functions) · [client](#client-functions-and-components) · [HTTP](#http-api) · [changes](#changes) · [errors](#errors) · [events](#events) · [permissions](#permissions) · [ports](#host-ports) · [consumed contracts](#consumed-contracts) · [data and security](#data-rights-retention-and-security) · [screens](#screens-and-headless-surface)
+- Part B, target additions: [composition](#target-composition) · [answers](#target-effective-answers) · [resource contexts](#target-resource-contexts) · [procedure](#target-governed-procedure) · [other operations](#target-operations) · [events and errors](#target-events-errors-and-permissions) · [limits and settings](#target-limits-and-own-settings)
+- Part C: [test doubles](#test-doubles) · [verification](#acceptance-and-verification) · [Clock preferences](#optional-clock-presentation-preferences-host-declared) · [open reconciliation](#open-reconciliation) · [you will hit this](#you-will-hit-this)
+
+## Purpose and boundaries
+
+Configuration owns setting declarations, scope-bound values, change requests and approvals, revision history, resolution of the value in force with its provenance, and its own outbox. Nothing undeclared is stored.
+
+It does **not** own, and never decides:
+
+| Not here | Owner |
+|---|---|
+| A setting's business meaning and enforcement | The declaring domain |
+| Names, contact details, locale, time zone, chosen theme | Profile |
+| Sign-in identifiers, credentials, authentication policy | Authentication |
+| Tenants, groups, hierarchy, memberships, approval requirements, safety periods | Identity |
+| Roles, grants, access decisions | Authorisation |
+| Theme definitions and the effective theme | Theme Manager |
+| Approval procedure, waiting periods, policy applicability (target) | Workflow and Policy |
+| Verified host-name ownership and routing (target) | Site Hosting |
+| NTP or NTS selection, application and verification | Infrastructure |
+| Secrets, uploaded files | The host's secret and asset stores |
+
+A setting is never an access grant, a business fact, a readiness claim or proof that anything downstream happened. Inheriting a value confers no access.
+
+## Compatibility and modes
+
+- Everything in Part A stays available for all of 1.x: no export, signature, endpoint, event, port, permission or built-in key is removed or narrowed, and no key's risk is lowered.
+- Every target addition is **opt-in**: a host that composes as in Part A keeps the behaviour of Part A. A stricter target rule applies only to a new operation, a new option or a new mode.
+- Consumers must tolerate additions: ignore unknown event types and response properties, and treat an unknown error code or reason as the generic failure of its HTTP status.
+- Removing the version 1 change routing or host-name routing needs a new major version, a documented migration and the owner's approval.
+
+| Behaviour | Without the option (version 1) | With it (target) |
+|---|---|---|
+| `procedure` | Risk, group requirement and published delays decide the route ([Changes](#changes)) | Policy decides whether a procedure or hold applies; Workflow establishes completion |
+| `siteBinding` | The tenant setting `site.host-names` selects the tenant | Only the verified binding selects the tenant; the setting is a request |
+| `evidence` | History, events and receipts only | Independent evidence admission as well |
+| `mode: 'deployment-only'` | Durable mode; a store outage is `unavailable` | Explicit read-only mode serving deployment values and defaults |
+
+# Part A: contract version 1
+
+## Install and compose
+
+```bash
+pnpm add "@nuxt-layers/configuration@github:nuxt-layers/configuration#master"
 ```
 
-`extends: ['@nuxt-layers/configuration']` in `nuxt.config.ts`; install with `--frozen-lockfile`. One Nitro plugin, beside the IAM suite's (server functions and adapters are auto-imported):
+Also declare `@nuxt-layers/error-normalisation` (required peer, version `0.1.0`) at the commit this repository pins in `package.json`, currently `0f9b3c3eb33f63113232e470ea3c896a07037191`. `@nuxt-layers/ui` `0.1.0` is an optional peer, needed only for the administration screens.
+
+| Entry | Holds |
+|---|---|
+| `@nuxt-layers/configuration` | The Nuxt layer: `extends: ['@nuxt-layers/configuration']`; server functions are auto-imported |
+| `@nuxt-layers/configuration/contracts` | Types, Zod schemas, catalogue, errors, events, permissions, ports (imports only Zod) |
+| `@nuxt-layers/configuration/migrations` | `runConfigurationMigrations(pool, schema, runtimeRole?): Promise<string[]>`, `CONFIGURATION_MIGRATIONS` |
+| `@nuxt-layers/configuration/tailwind.css` | Presentation classes |
+
+Nothing else is importable. Never read the layer's database schema.
+
+An operator first runs the migrations with a scoped migration credential. The host then composes once, in one Nitro plugin:
 
 ```ts
 await composeConfiguration({
@@ -25,178 +88,398 @@ await composeConfiguration({
 })
 ```
 
-Before starting the host, an operator runs `runConfigurationMigrations(migrationPool, schema, runtimeRole)` from the public `@nuxt-layers/configuration/migrations` entry point using only the scoped migration credential. The host supplies only its scoped runtime pool and actual runtime role. Startup checks role identity and restrictive attributes, exact migration IDs and reads of required tables before registering the database. Failure rejects startup and clears composition; no ephemeral database is substituted. Optional inputs: `tenants`, `clock`, `retentionDays`, `catalogue`, `deployment`. Existing individual `provideConfiguration*` functions remain available for compatibility; do not use migration credentials in an operational host.
+```ts
+interface ConfigurationComposition {
+  database: { dialect: 'postgres'; pool: PostgresPoolLike; schema?: string; runtimeRole: string }  // never migrationPool
+  directory: ConfigurationDirectory
+  governance: ConfigurationGovernance
+  access: ConfigurationAccessDecision
+  subjectResolver: ConfigurationSubjectResolver
+  platformGroupId: string
+  tenants?: ConfigurationTenants
+  catalogue?: readonly ConfigurationSettingDeclaration[]   // the host's own declarations
+  deployment?: Readonly<Record<string, unknown>>
+  clock?: ConfigurationClock
+  retentionDays?: number                                   // 30–2,190, default 400
+}
+function composeConfiguration(input: ConfigurationComposition): Promise<void>
+```
 
-## Settings
+Startup checks each host declaration, asks its validator about the deployment value or default, verifies that the connected role is `runtimeRole` without superuser, create, replication or row-security bypass attributes, that exactly the expected migrations are applied and that the tables are readable. Any failure rejects startup and leaves nothing composed. There is no ephemeral or in-memory fallback.
+
+The earlier individual functions remain: `provideConfigurationDatabase` (which alone accepts `migrationPool`, used by `migrateConfigurationDatabase()`), `…Catalogue` (replaces, not appends), `…Deployment`, `…Directory`, `…Tenants`, `…Governance`, `…AccessDecision`, `…PlatformGroup`, `…SubjectResolver`, `…Retention`, `…Clock`. A required port that is missing throws `ConfigurationCompositionError` or answers `unavailable`.
+
+## Host settings
 
 | Setting | Default | Does |
 |---|---|---|
 | `NUXT_CONFIGURATION_TRUST_FORWARDED_HOST` (`runtimeConfig.configuration.trustForwardedHost`) | `false` | `true` only behind the host's own proxy that sets `X-Forwarded-Host`; otherwise a client could choose its tenant |
-| `configuration.pages.enabled` (`nuxt.config.ts`) | `true` | `false` registers no administration page; components and the API remain |
-| `configuration.pages.paths.settings`, `.changes` | `/configuration`, `/configuration/changes` | Where the administration pages live; absolute paths only |
-| `configuration.signIn` | `/sign-in` | The sign-in page the pages link to when signed out |
-| `configuration.messages` (`app.config.ts`) | en-GB catalogue | Wording overrides, by message key (§Screens) |
-| `provideConfigurationDeployment(values)` | None | The deployment's values: the only source of `locked` settings, and the layer below the platform's for the rest |
-| `provideConfigurationRetention({ days })` | 400 | How long `possibly-personal` history and decided changes are kept; 30 to 2,190, else start-up fails |
-| `site.host-names` (a tenant's setting, `high`, `server`) | None | The host names that select a tenant; a request on any other name sees platform values only |
+| `configuration.pages.enabled` (`nuxt.config.ts`) | `true` | `false` registers no page; components and the API remain |
+| `configuration.pages.paths.settings`, `.changes`, `.history` | `/configuration`, `/configuration/changes`, `/configuration/history` | Page locations; absolute paths only |
+| `configuration.signIn` | `/sign-in` | Sign-in page linked when signed out |
+| `configuration.messages` (`app.config.ts`) | en-GB catalogue | Wording overrides by message key |
+| `provideConfigurationDeployment(values)` | None | The only source of `locked` values, and the layer below the platform's for the rest |
+| `provideConfigurationRetention({ days })` | 400 | Retention of `possibly-personal` history and decided changes, 30 to 2,190 |
 
-### Scopes and precedence
+## Scopes, precedence and visibility
 
 | Scope | Holds values for | Changed by |
 |---|---|---|
 | `platform` | The whole deployment, below every tenant and group | `configuration.platform-settings:manage` on the platform group; always at least `high` |
 | `tenant` | A tenant and its groups | `configuration.tenant-settings:manage` on a root group of the tenant, named as `governingGroupId` |
 | `group` | A `standard` group and, for settings that inherit by `lineage`, its descendants | `configuration.group-settings:manage` on the group itself |
-| `account` | One person alone: their own settings, never naming them in a request | That person only, with no approver; no permission reaches another's account |
+| `account` | One person alone | That person only, with no approver; no permission reaches another's account |
 
-The value in force is the first of: the deployment value when `locked`; the account's or group's own value, then (by `lineage`) the nearest ancestor's; the tenant's; the platform's; the deployment value; the declared default. Each answer carries its provenance per key. Inheriting a value confers no access.
+The value in force is the first of: the deployment value when `locked` (and nothing else for a locked key); the account's value (account reads) or the group's own then, by `lineage`, the nearest ancestor's (group reads); the tenant's; the platform's; the deployment value; the declared default. A scope that a declaration does not list is skipped. A key with no value anywhere is absent from the answer. A selected stored value whose definition is incompatible is `unavailable`; it never falls through.
 
-### Declaring a setting
+Account and group are separate reads and are never combined.
 
-The layer's own keys live in the reserved `site`, `organisation`, `contact`, `social`, `legal` and `seo` namespaces. A host declares its own:
+The tenant of a request comes only from its host name: the tenant whose `site.host-names` contains it, else none (platform values only). The platform's own host may administer a tenant by naming `tenantId`.
 
-```ts
-const demoEnabled = defineConfigurationSetting({ key: 'demo.enabled', owner: 'demo', version: 1, validate: async ({ value }) => typeof value === 'boolean', schema: z.boolean(), scopes: ['platform'], visibility: 'public', sensitivity: 'organisational', risk: 'low', default: false, locked: true })
-```
+| Viewer | Reads |
+|---|---|
+| Anonymous | `public` platform and tenant values; a group or account read is `unauthenticated` |
+| Signed in, tenant read | `members` values if a member of the tenant, else `public` |
+| Signed in, group read | `members` as member of that group or with `configuration.settings:view` on it; `public` as a member of its tenant; else `forbidden` |
+| Signed in, account read | Their own account only, up to `members` |
+| Server code | What it asks for, up to `server`; it must have authorised its caller first |
 
-`scopes` any of the four; `visibility` `public`, `members` or `server` (an `account` setting is never `public`); `sensitivity` `organisational` or `possibly-personal`; `risk` `low` to `critical`; `inherits` `lineage` (default) or `none`. A `locked` setting is set only by `provideConfigurationDeployment`: no scope, page or import changes it at run time, and a change naming it is `validation-failed`. Use it for what the deployment, not an administrator, decides, such as `demo.enabled`. Never declare a secret, personal data or another member's policy.
+## Declaring a setting
 
-### Optional Clock presentation preferences (host-declared)
-
-**Available today:** Configuration accepts host-declared keys, validates their declared schemas, resolves permitted scopes and returns effective values with provenance. The six `clock.*` keys below are **not built in**. The host declares them; Configuration does not import or invoke Clock.
-
-| Key | Default | Type |
-|---|---|---|
-| `clock.locale` | `en-GB` | Locale string (structural BCP 47 check) |
-| `clock.time-zone` | `UTC` | Time-zone identifier recognised by the server's `Intl` runtime |
-| `clock.hour-cycle` | `h23` | `h11`, `h12`, `h23` or `h24` |
-| `clock.date-pattern` | `dd/MM/yyyy` | Bounded presentation-pattern string |
-| `clock.time-pattern` | `HH:mm:ss` | Bounded presentation-pattern string |
-| `clock.date-time-pattern` | `dd/MM/yyyy HH:mm:ss` | Bounded presentation-pattern string |
-
-**Legacy individual-provider example.** For new `composeConfiguration` use, register only platform/tenant/group defaults and supply explicit owner/version and the actual source-owner validator. Do not compose the legacy example unchanged.
-
-**Complete legacy host declaration example.** Put the following in the host's own TypeScript module (for example `shared/clock-preferences.ts`). The imports are public; `zod` must be available to the host. This example is equivalent to the optional repository example, not a Configuration API addition.
+The layer's keys use the reserved namespaces `site`, `organisation`, `contact`, `social`, `legal` and `seo`. Hosts and other layers declare their own:
 
 ```ts
-import { z } from 'zod'
-import { defineConfigurationSetting, localeSchema } from '@nuxt-layers/configuration/contracts'
-
-const scopes = ['platform', 'tenant', 'group', 'account'] as const
-const timeZoneSchema = z.string().min(1).max(100).refine((value) => {
-  try { new Intl.DateTimeFormat('en', { timeZone: value }); return true }
-  catch { return false }
-}, 'invalid-time-zone')
-const patternSchema = z.string().min(1).max(120)
-  .regex(/^[A-Za-z0-9 /:.'-]+$/, 'invalid-pattern-characters')
-const hourCycleSchema = z.enum(['h11', 'h12', 'h23', 'h24'])
-
-function setting(key: string, schema: z.ZodType<string>, defaultValue: string) {
-  return defineConfigurationSetting({
-    key, schema, scopes, visibility: 'members',
-    sensitivity: 'organisational', risk: 'low', default: defaultValue,
-  })
-}
-
-export const clockPresentationDeclarations = [
-  setting('clock.locale', localeSchema, 'en-GB'),
-  setting('clock.time-zone', timeZoneSchema, 'UTC'),
-  setting('clock.hour-cycle', hourCycleSchema, 'h23'),
-  setting('clock.date-pattern', patternSchema, 'dd/MM/yyyy'),
-  setting('clock.time-pattern', patternSchema, 'HH:mm:ss'),
-  setting('clock.date-time-pattern', patternSchema, 'dd/MM/yyyy HH:mm:ss'),
-] as const
-export const clockPresentationKeys = clockPresentationDeclarations.map(s => s.key)
-
-export type ClockPresentationPreferences = {
-  locale: string
-  timeZone: string
-  hourCycle: 'h11' | 'h12' | 'h23' | 'h24'
-  datePattern: string
-  timePattern: string
-  dateTimePattern: string
-}
-
-export function toClockPresentationPreferences(values: Record<string, unknown>): ClockPresentationPreferences {
-  const parsed = Object.fromEntries(clockPresentationDeclarations.map(s => [
-    s.key, s.schema.parse(values[s.key] ?? s.default),
-  ]))
-  return {
-    locale: parsed['clock.locale'] as string,
-    timeZone: parsed['clock.time-zone'] as string,
-    hourCycle: parsed['clock.hour-cycle'] as ClockPresentationPreferences['hourCycle'],
-    datePattern: parsed['clock.date-pattern'] as string,
-    timePattern: parsed['clock.time-pattern'] as string,
-    dateTimePattern: parsed['clock.date-time-pattern'] as string,
-  }
-}
-```
-
-Register the declarations **once**, in the host's existing Nitro composition plugin, alongside its other settings. `provideConfigurationCatalogue` replaces the host-supplied catalogue rather than appending to it; include all other host declarations in the same call. Register before `provideConfigurationDeployment`.
-
-```ts
-provideConfigurationCatalogue([...otherHostDeclarations, ...clockPresentationDeclarations])
-```
-
-**Authorised read.** The public server function `readConfigurationForViewer({ subject, tenantId, groupId?, account? })` accepts a subject returned by the trusted authentication resolver. It enforces the current viewer's account/group access. These are two **alternative** reads, not a single combined scope; in server code, import the declaration module from the host. The function is available through Configuration's server auto-imports.
-
-```ts
-// The host obtained subject through its authenticated server request,
-// and tenantId/groupId from its trusted tenancy and membership context.
-const accountAnswer = await readConfigurationForViewer({
-  subject, tenantId, account: true,
+const demoEnabled = defineConfigurationSetting({
+  key: 'demo.enabled', owner: 'demo', version: 1, validate: async ({ value }) => typeof value === 'boolean',
+  schema: z.boolean(), scopes: ['platform'], visibility: 'public', sensitivity: 'organisational',
+  risk: 'low', default: false, locked: true,
 })
-if (!accountAnswer) throw new Error('Configuration context unavailable')
-const accountPreferences = toClockPresentationPreferences(accountAnswer.values)
-
-// Alternatively: a group-context read, subject to membership/permission checks.
-const groupAnswer = await readConfigurationForViewer({ subject, tenantId, groupId })
-if (!groupAnswer) throw new Error('Configuration context unavailable')
-const groupPreferences = toClockPresentationPreferences(groupAnswer.values)
 ```
 
-Server-side hosts may instead use `getConfiguration({ tenantId?, groupId?, accountId?, keys?, visibility: 'members' | 'server' })` with `keys: clockPresentationKeys`, **only after their own authorisation**. That privileged API does not check whether a supplied `accountId` belongs to the caller; do not expose it directly to browser requests. The `readConfigurationForViewer` examples above are safer for viewer-specific HTTP/SSR reads. A missing account context, unknown tenant or unavailable port must not silently switch to another account's values.
+```ts
+type ConfigurationScopeKind = 'platform' | 'tenant' | 'group' | 'account'
+type ConfigurationVisibility = 'public' | 'members' | 'server'          // ascending
+type ConfigurationRisk = 'low' | 'medium' | 'high' | 'critical'
+type ConfigurationSensitivity = 'organisational' | 'possibly-personal'
 
-**Effective values and fallback.** An account read resolves account → tenant → platform → deployment → declared default; a group read resolves current group → nearest ancestor (when `inherits: 'lineage'`) → tenant → platform → deployment → declared default. `getConfiguration({ accountId })` rejects combinations with `groupId` or `tenantId` and does **not** include group lineage. For a required account-plus-group policy, the host must specify and authorise separate reads rather than invent a combined Configuration precedence. Each non-locked setting has a default, and the mapping helper returns that default when a key is absent. A present invalid value is rejected by the schema; it is never accepted as a fallback.
+interface ConfigurationSettingDeclaration<Value = unknown> {
+  key: string                      // /^[a-z][a-z0-9-]{0,39}\.[a-z][a-z0-9-]{0,62}$/
+  owner?: string                   // required by composeConfiguration
+  version?: number                 // positive integer; required by composeConfiguration
+  validate?: (context: ConfigurationValidationContext) => Promise<boolean>  // required by composeConfiguration
+  schema: z.ZodType<Value>
+  scopes: readonly ConfigurationScopeKind[]                             // non-empty
+  inherits?: 'lineage' | 'none'    // default lineage
+  visibility: ConfigurationVisibility   // an account setting is never public
+  sensitivity: ConfigurationSensitivity
+  risk: ConfigurationRisk
+  default?: Value                  // must satisfy schema
+  locked?: boolean                 // deployment only; no run-time change
+  accountOperational?: boolean     // must be true, with organisational sensitivity, for account scope
+}
+interface ConfigurationValidationContext {
+  scope: ConfigurationScopeKind | 'deployment'
+  scopeId: string | null; tenantId: string | null
+  key: string; value: unknown; definitionVersion: number
+  phase: 'request' | 'activation' | 'deployment'
+  transition?: { kind: 'definition-migration' | 'rollback'; previousDefinition: ConfigurationDefinition | null; previousValue: unknown }
+}
+interface ConfigurationDefinition {          // the evidence kept with changes, values and history
+  owner: string; version: number; schema: Record<string, unknown>; scopes: readonly ConfigurationScopeKind[]
+  visibility: ConfigurationVisibility; sensitivity: ConfigurationSensitivity; risk: ConfigurationRisk
+  inherits: 'lineage' | 'none'; locked: boolean; accountOperational: boolean; default?: unknown
+}
+```
 
-**Validation boundary.** Configuration checks locale shape, server-supported time-zone values, enumerated hour cycle, and pattern character/length bounds. This does **not** prove that a pattern is syntactically or semantically valid to Clock. Pattern interpretation, strict token parsing, date/time correctness and the proposed `parsePattern`/`formatPattern` operations belong to Clock and are **not yet implemented** under its integration proposal. The host must not label a structurally accepted pattern as Clock-validated. Display patterns must not determine canonical storage formats.
+Owner duties: a validator is side-effect free; `false` refuses and rejection or throwing is `unavailable`. Change the meaning of a schema refinement only with a new `version`. Never declare a secret, personal data or another artefact's policy. Malformed, duplicate or reserved keys and a default the schema refuses fail at startup.
 
-**Account ownership.** The current Configuration contract assigns personal locale and time-zone preferences to Profile. The declarations above demonstrate Configuration's generic account-scope capability, **not** a transfer of personal preference ownership. Until a host establishes an explicit, single source of truth with Profile, use platform/tenant/group defaults for these keys; do not persist separate authoritative account locale/time-zone values in Configuration. Neither Configuration nor Clock should directly depend on Profile.
+A stored value made under an older definition is not used. It moves only through a governed `definition-migration` (newer version, same owner, `expectedRevision` of the stored value, at least `high`). A `rollback` restores a historical previous value that is still compatible, under the same rules. Neither rewrites history. Values stored before definitions were recorded are reported `legacy-unverified`.
 
-**SSR and hydration.** Resolve an authorised viewer's effective preferences server-side for each request, project to the six primitive fields, and serialise **only that viewer's object** into request-scoped SSR payload. Reuse those exact values for the initial browser hydration; do not silently replace locale/time zone with browser detection. Personalised responses must use private/no-store caching as appropriate and never place account data in shared caches or public runtime configuration. On sign-out or viewer change, discard viewer-specific preferences.
+## Native catalogue
 
-Configuration works without Clock. A host without Configuration can provide the documented defaults itself. The sample declarations and projection are host code, not new exported functions from the Configuration package.
-## Host passes
+P, T, G are platform, tenant and group. All lineage-inherited; none locked. Text is NFC-normalised, white space collapsed and trimmed, without control, format or private-use characters, and is always rendered as text.
 
-| Need | Shared shape (ADR-0012 §2) | Today |
+| Key | Value | Scopes | Visibility | Sensitivity | Risk | Default |
+|---|---|---|---|---|---|---|
+| `site.name` | text 1–80 | P T | public | organisational | medium | |
+| `site.host-names` | 1–10 distinct `HostName` | T | server | organisational | high | |
+| `site.tagline` | text 1–160 | P T G | public | organisational | low | |
+| `site.default-locale` | `Locale` | P T | public | organisational | medium | `en-GB` |
+| `site.logo` | `AssetReference` | P T G | public | organisational | medium | |
+| `site.default-theme` | `Code` | P T G | public | organisational | low | |
+| `organisation.legal-name` | text 1–200 | P T G | public | organisational | high | |
+| `organisation.trading-name` | text 1–200 | P T G | public | organisational | medium | |
+| `organisation.registration` | `{ jurisdiction, number }` (`GB` or `GB-ENG`; text 1–40) | P T G | public | organisational | high | |
+| `organisation.tax-number` | `{ scheme: Code, number }` (text 1–40) | P T G | public | organisational | high | |
+| `organisation.registered-address` | `PostalAddress` | P T G | public | possibly-personal | high | |
+| `organisation.postal-address` | `PostalAddress` | P T G | public | possibly-personal | medium | |
+| `contact.general` | `ContactPoint` | P T G | public | possibly-personal | medium | |
+| `contact.data-protection` | `ContactPoint` plus optional `identityId`; at least one field | P T G | public | possibly-personal | high | |
+| `contact.security` | `ContactPoint` plus optional `policy`, `encryption` (HTTPS), `acknowledgements` (`Link`), `preferredLanguages` (≤10 `Locale`) | P T | public | possibly-personal | high | |
+| `social.links` | 0–20 `{ network, url: Link }`; network `bluesky`, `facebook`, `github`, `instagram`, `linkedin`, `mastodon`, `threads`, `tiktok`, `x`, `youtube`, `other` | P T G | public | organisational | low | |
+| `legal.links` | `{ privacy, terms, cookies?, accessibility?, 'modern-slavery'? }` of `Link` | P T G | public | organisational | high | |
+| `seo.description` | text 1–300 | P T G | public | organisational | low | |
+| `seo.image` | `AssetReference` | P T G | public | organisational | low | |
+| `seo.title-template` | text 1–80 with exactly one `%s` | P T | public | organisational | low | |
+
+```ts
+type HostName = string   // lower-case DNS name ≤253, no scheme, port or path
+type Locale = string     // structural BCP 47, ≤35
+type Code = string       // lower-case letters and digits joined by hyphens, ≤64
+type Link = string       // credential-free https URL ≤2048, or a same-site path ≤512 without '//' prefix or '..'
+type AssetReference = { assetId: string; alt: string }          // assetId ≤200, alt ≤250; the host's asset store
+type PostalAddress = { lines: string[]; locality?: string; region?: string; postcode?: string; country: string }
+// 1–4 lines of ≤120; locality, region ≤120; postcode ≤20; country ISO 3166-1 alpha-2
+type ContactPoint = { email?: string; phone?: string; url?: string }  // at least one; E.164 phone; https url
+```
+
+The same shapes are exported as `…Schema` values (`safeTextSchema`, `linkSchema`, `httpsUrlSchema`, `sitePathSchema`, `emailSchema`, `phoneNumberSchema`, `localeSchema`, `countryCodeSchema`, `codeSchema`, `hostNameSchema`, `assetReferenceSchema`, `postalAddressSchema`, `contactPointSchema`), with `CONFIGURATION_SETTINGS`, `SOCIAL_NETWORKS`, `buildConfigurationCatalogue`, `configurationDefinition`, `validateConfigurationDeclarations`, `resolveConfiguration`, `highestRisk`, `riskRank`, `visibilityRank`, `canonicalJson`, `meetsStepUp` and `requiredApprovals`.
+
+## Public types
+
+Identifiers of tenants, groups, identities and changes are canonical lower-case UUIDv7. Instants are ISO 8601 UTC. A digest is lower-case hex SHA-256 of the value's `canonicalJson` (object keys sorted, `undefined` omitted, finite numbers only).
+
+```ts
+interface ConfigurationAssurance { level: 'aal1' | 'aal2' | 'aal3'; phishingResistant: boolean; authenticatedAt: string }
+interface ConfigurationSubject { identityId: string; kind: 'person' | 'service'; assurance: ConfigurationAssurance }
+
+type ConfigurationProvenance =
+  | { source: 'locked' | 'account' | 'tenant' | 'platform' | 'deployment' | 'default' }
+  | { source: 'group'; groupId: string }
+interface ConfigurationEffectiveRevision {
+  definitionOwner: string | null; definitionVersion: number | null
+  revision: string | null; effectiveAt: string | null
+  qualification: 'recorded' | 'legacy-unverified' | 'deployment' | 'default'
+}
+interface ConfigurationAnswer {
+  values: Record<string, unknown>
+  provenance: Record<string, ConfigurationProvenance>
+  revisions?: Record<string, ConfigurationEffectiveRevision>   // server answers
+  unavailableKeys?: string[]                                   // administration reads only
+}
+
+type ConfigurationChangeTarget =
+  | { scope: 'platform' }
+  | { scope: 'tenant'; tenantId: string; governingGroupId: string }
+  | { scope: 'group'; groupId: string }
+  | { scope: 'account' }                       // always the requester's own
+type ConfigurationScopeReference =
+  | { scope: 'platform' } | { scope: 'tenant'; tenantId: string }
+  | { scope: 'group'; groupId: string } | { scope: 'account'; identityId: string }
+type ConfigurationTransition = {
+  kind: 'definition-migration' | 'rollback'; key: string
+  expectedRevision: string | null; historyChangeId?: string    // historyChangeId exactly for rollback
+}
+type ConfigurationChangeRequest = {
+  target: ConfigurationChangeTarget
+  set: Record<string, unknown>                 // 1–50 keys; null clears
+  expected: Record<string, string | null>      // digest of each key's value at this scope as seen; null if none
+  justification: { reasonCode: string; reference?: string }    // reference ≤200
+  transition?: ConfigurationTransition         // exactly one key
+}
+interface ConfigurationChange {
+  changeId: string
+  definitions?: Record<string, ConfigurationDefinition> | null
+  transition?: ConfigurationTransition | null
+  target: ConfigurationChangeTarget
+  governingGroupId: string; tenantId: string | null; requesterId: string
+  risk: ConfigurationRisk
+  route: 'none' | 'approvers' | 'parent-owner' | 'tenant-owner' | 'published-delay'
+  requiredApprovals: number; ownerGroupId: string | null
+  keys: readonly string[]; set: Record<string, unknown>
+  justification: { reasonCode: string; reference?: string }
+  digest: string
+  status: 'awaiting' | 'delayed' | 'applied' | 'rejected' | 'expired' | 'cancelled'
+  reasonCode: string | null
+  requestedAt: string; expiresAt: string | null; appliesAt: string | null; heldUntil: string | null; decidedAt: string | null
+  approvals: readonly { approverId: string; decision: 'approve' | 'reject'; decidedAt: string }[]
+  correlationId: string
+}
+interface ConfigurationDocument {
+  format: 'nuxt4-layers.configuration'; version: 1
+  scope: 'platform' | 'tenant' | 'group'; exportedAt: string
+  values: Record<string, unknown>              // 1–50 keys
+}
+```
+
+Each has a matching exported schema (`configurationChangeRequestSchema`, `changeTargetSchema`, `scopeReferenceSchema`, `subjectSchema`, `configurationDocumentSchema`, `configurationEventSchema` and so on). Exported constants include `CONFIGURATION_CONTRACT_VERSION` (1), `CHANGE_STATUSES`, `CHANGE_ROUTES`, `APPROVAL_FLOOR`, `CONFIGURATION_RETENTION`, `CRITICAL_FRESHNESS_MINUTES` (15) and `SETTING_KEY_PATTERN`.
+
+## Server functions
+
+```ts
+function getConfiguration(input: { tenantId?: string; groupId?: string; accountId?: string
+  keys?: readonly string[]; visibility: ConfigurationVisibility }): Promise<ConfigurationAnswer | null>
+function readConfigurationForViewer(input: { subject: ConfigurationSubject | null; tenantId: string | null
+  groupId?: string; account?: boolean }): Promise<ConfigurationAnswer | null>
+function getConfigurationTenantForHost(host: string): Promise<string | null>
+
+function getConfigurationChanges(): {
+  request(i: { subject: ConfigurationSubject; request: unknown; correlationId: string; tenantId?: string | null }): Promise<ConfigurationChange>
+  decide(i: { subject: ConfigurationSubject; changeId: string; changeDigest: string; decision: 'approve' | 'reject'
+    correlationId: string; tenantId?: string | null }): Promise<ConfigurationChange>
+  cancel(i: { subject: ConfigurationSubject; changeId: string; correlationId: string; tenantId?: string | null }): Promise<ConfigurationChange>
+  get(i: { subject: ConfigurationSubject; changeId: string; tenantId?: string | null }): Promise<ConfigurationChange>
+  readScope(i: { subject: ConfigurationSubject; target: ConfigurationChangeTarget; tenantId?: string | null }): Promise<ScopeView>
+}
+function listConfigurationHistory(input: { subject: ConfigurationSubject; target: ConfigurationChangeTarget
+  limit?: number; tenantId?: string | null }): Promise<HistoryEntry[]>            // newest first; default 100, max 500
+
+function exportConfiguration(input: { scope: ConfigurationScopeReference }): Promise<ConfigurationDocument>  // not account
+function requestConfigurationImport(input: { subject: ConfigurationSubject; document: unknown
+  target: ConfigurationChangeTarget; justification: { reasonCode: string; reference?: string }; correlationId: string }): Promise<ConfigurationChange>
+
+function migrateConfigurationDatabase(): Promise<string[]>
+function runConfigurationMaintenance(): Promise<{ expired: number; applied: number; rejected: number
+  retention: { history: number; changes: number } }>
+function relayConfigurationOutbox(input: { publish: (event: ConfigurationEvent) => Promise<void>; limit?: number }): Promise<number>  // default 100, max 1000
+function applyConfigurationIdentityEvent(event: unknown): Promise<boolean>       // true when newly applied
+function syncConfigurationTenants(tenants: readonly { tenantId: string; state: 'active' | 'closing' | 'closed' }[]): Promise<number>  // ≤10,000
+
+function disposeConfigurationGroup(input: { groupId: string; correlationId: string }): Promise<void>
+function disposeConfigurationTenant(input: { tenantId: string; correlationId: string }): Promise<void>
+function disposeConfigurationAccount(input: { identityId: string; correlationId: string }): Promise<void>
+function exportConfigurationAccountData(input: { identityId: string }): Promise<{ identityId: string; values: unknown[]; history: unknown[] }>
+function exportConfigurationTenantData(input: { tenantId: string }): Promise<{ tenantId: string; values: unknown[]; history: unknown[] }>
+
+interface ScopeView {
+  viewerId: string; tenantId: string | null; target: ConfigurationChangeTarget; closed: string | null
+  declarations: { key: string; owner: string; version: number; risk: ConfigurationRisk; visibility: ConfigurationVisibility
+    sensitivity: ConfigurationSensitivity; inherits: 'lineage' | 'none'; schema: Record<string, unknown> }[]  // locked keys omitted
+  values: Record<string, unknown>          // set at this scope
+  digests: Record<string, string>          // the `expected` of a request
+  storedRevisions?: Record<string, string>
+  inForce: ConfigurationAnswer | null
+  openChanges: ConfigurationChange[]
+}
+interface HistoryEntry {
+  changeId: string; key: string; previous: unknown; next: unknown; appliedAt: string
+  previousDefinition?: ConfigurationDefinition | null; nextDefinition?: ConfigurationDefinition | null
+  transition?: ConfigurationTransition | null
+}
+```
+
+Behaviour:
+
+- `getConfiguration` performs **no authorisation**: call it only from trusted server code, never with a browser-supplied identifier. It answers `null` for an unknown, closed or deleted tenant, group or account, or a personal group; `accountId` with `groupId` or `tenantId` is `validation-failed` (`account-alone`).
+- `export…`, `dispose…`, `sync…`, maintenance, relay and Identity events are operator or trusted-service operations with no HTTP route; the host authorises them.
+- An import requests, as one pending change, only the keys that differ. It never bypasses approval.
+- Server functions reject with `ConfigurationFailure(code, reason?)`.
+- Other artefacts get values through ports the host fills with these functions; Configuration imports none of them.
+
+## Client functions and components
+
+```ts
+function useConfiguration(options?: { signedIn?: boolean; groupId?: MaybeRefOrGetter<string | undefined> }): {
+  data; values; value<T>(name: string): ComputedRef<T | undefined>; error; status; refresh }
+function useConfigurationHead(): void       // title template, lang, description, og:site_name from public values
+function useConfigurationAdministration(): {
+  history(scope); readScope(scope); requestChange(body); decide(change, 'approve' | 'reject'); cancel(change) }
+type ConfigurationAdminScope =
+  | { scope: 'platform' } | { scope: 'tenant'; governingGroupId: string; tenantId?: string }
+  | { scope: 'group'; groupId: string } | { scope: 'account' }
+```
+
+Also auto-imported for custom screens: `useConfigurationAdminScope`, `useConfigurationRoutes`, `useConfigurationText`, `hasConfigurationMessage`, `useConfigurationAction` and `configurationErrorOf`. They decide nothing: the server checks every request again.
+
+| Component | Properties; events and slots |
+|---|---|
+| `ConfigurationSiteName` | none |
+| `ConfigurationOrganisationDetails`, `ConfigurationSocialLinks`, `ConfigurationLegalLinks` | `groupId?` |
+| `ConfigurationContact` | `kind?: 'general' \| 'data-protection'` (default `general`), `groupId?` |
+| `ConfigurationAlert` | `tone?: 'error' \| 'success' \| 'info' \| 'warning'`, `title?`, `focusOnMount?`; default slot |
+| `ConfigurationSettingsAdmin`, `ConfigurationChangesAdmin`, `ConfigurationHistoryAdmin` | `scope: ConfigurationAdminScope` |
+| `ConfigurationScopeChooser` | `scope?`, `groupId?`, `governingGroupId?`, `tenantId?` |
+| `ConfigurationNavigation` | `scope`, `current: 'settings' \| 'changes' \| 'history'`, `pendingCount?` |
+| `ConfigurationSettingEditor` | `declaration`, `view`, `scope`; emits `changed` |
+| `ConfigurationValueField`, `ConfigurationNavigationIcon` | Parts of the editor and navigation; not intended for direct use |
+
+Components with no value render nothing.
+
+## HTTP API
+
+Prefix `/api/configuration`. The subject comes from the host's resolver and the tenant from the host name, never from the request.
+
+| Method and path | Who | Input | Success |
+|---|---|---|---|
+| `GET /public` | Anyone | none | 200 `ConfigurationAnswer`; `cache-control: public, max-age=60`, `etag`, `vary: Host`; 304 |
+| `GET /` | Signed in | `groupId?` or `scope=account` | 200 `ConfigurationAnswer` |
+| `GET /admin` | Read permission; own account | `scope`, `groupId?`, `governingGroupId?`, `tenantId?` | 200 `ScopeView` |
+| `POST /changes` | Manage permission; own account | `ConfigurationChangeRequest` | 200 applied, 202 pending; `ConfigurationChange` |
+| `GET /changes/{id}` | Requester, decider, viewer | none | 200 `ConfigurationChange` |
+| `POST /changes/{id}/decision` | Eligible approver | `{ changeDigest, decision }` | 200 `ConfigurationChange` |
+| `POST /changes/{id}/cancel` | Requester | none | 200 `ConfigurationChange` |
+| `GET /history` | Read permission; own account | as `/admin`, plus `limit?` 1–500 | 200 `HistoryEntry[]` |
+
+Bodies and queries are strict: unknown fields are `validation-failed`. State-changing requests need an `Origin` (or `Referer`) on the request's own host. An `x-correlation-id` UUID is honoured. Protected responses are `private, no-store`. A tenant's host reaches only that tenant's and the platform's scopes and changes.
+
+## Changes
+
+Every change is a recorded change request, whatever its risk.
+
+1. Each key is declared, settable at the scope, not locked and valid.
+2. The scope exists and, for a tenant, the governing group is a root group of it.
+3. The requester is a person, not a service identity, and holds the scope's manage permission now (strong read).
+4. The scope is writable: a closing tenant, or an archived or orphaned group, is `conflict`.
+5. The owner's validator accepts; a reference is present if the group requires one.
+6. Risk is the highest of each key's risk, the permission's risk, `high` at platform scope and `high` for a transition. The requester's assurance meets it: `high` needs `aal2`; `critical` needs `aal2`, phishing resistant, within 15 minutes.
+7. Expected digests match, and no requested host name belongs to another tenant.
+
+Required approvals are the greater of the floor (`low`, `medium` 0; `high`, `critical` 1) and the group's requirement. With none, the change applies at once. Otherwise the route is the first available of: `approvers` (holders of the same permission), `parent-owner`, `tenant-owner` (one owner of the parent or root group), else `published-delay` (the group's safety period, by default 72 hours for `high` and 168 for `critical`). An account change needs no approval but still needs step-up. A recovery hold on the requester delays application until it ends.
+
+| From | Event | To |
 |---|---|---|
-| Database | A `pg` pool; the layer owns its schema | `{ dialect: 'postgres', pool, schema?: 'configuration', runtimeRole }` via `composeConfiguration` (legacy individual provider additionally accepts `migrationPool`). Without it database-dependent reads and changes are `unavailable`; no fallback store is used |
-| Caller | `resolveCaller(event)` | `provideConfigurationSubjectResolver({ resolve(event) })` → `{ identityId, kind: 'person' \| 'service', assurance: { level, phishingResistant, authenticatedAt } }` or `null`; the tenant comes from the host name, never the caller |
-| Access | `decide(caller, action, resource)` | Not offered yet. Four ports, filled by the adapters above: access decision (`allows`, `countQualifying`, `riskOf`), Identity's directory and access governance, and the platform group. `provideConfigurationTenants({ describeTenant })` is optional |
-| Mail | `send(...)` | None: Configuration sends no mail. Notify approvers from `configuration.change-requested` |
-| Events | The outbox, drained by `relay()` | `relayConfigurationOutbox({ publish, limit? })`. Inbound: relay Identity's events to `applyConfigurationIdentityEvent(event)`; call `syncConfigurationTenants(tenants)` once for tenants that predate the layer |
-| Scheduled work | `tasks: { name, every, run }[]` | `runConfigurationMaintenance()` (expiries, delays, holds, retention) and the relay, on the host's scheduler, e.g. every few minutes |
-| Clock | `now()` | `provideConfigurationClock({ now })`; system clock without it. The suite's one clock, never movable outside tests |
-| Settings | Application decisions | `provideConfigurationCatalogue(declarations)`, `provideConfigurationDeployment(values)` |
+| request | no approval, no hold | `applied` |
+| request | approval needed | `awaiting` (expires after the group's approval period, by default 7 days) |
+| request | hold or published delay | `delayed` |
+| `awaiting` | enough approvals | `applied`, or `delayed` if held |
+| `awaiting` | a rejection | `rejected` |
+| `awaiting` | expiry (maintenance) | `expired` |
+| `delayed` | due (maintenance) | `applied` or `rejected` |
+| `awaiting`, `delayed` | requester cancels | `cancelled` |
 
-## Client and server functions
+Applying re-checks scope, permission, requirement, risk, definitions, expected values and host names in one transaction; a rule that no longer holds rejects the change with a reason; a failing port leaves it open. A patch applies entirely or not at all. Nobody approves their own change or one by an identity they control, and each approver decides once, against the change's `digest`.
 
-| Where | Function | Does |
-|---|---|---|
-| Client | `useConfiguration({ signedIn?, groupId? })` | `{ values, value(key), data, error, status, refresh }`: public values for this host name, or what the signed-in viewer may read |
-| Client | `useConfigurationHead()` | Title template, `lang`, description and `og:site_name` from public values |
-| Client | `useConfigurationAdministration()` | `readScope`, `requestChange({ target, set, expected, justification })`, `decide(change, 'approve' \| 'reject')`, `cancel(change)` |
-| Server | `getConfiguration({ tenantId?, groupId?, accountId?, keys?, visibility })` | Values in force with provenance; server code passes `'server'`. How other layers get values: the host fills their ports with it |
-| Server | `getConfigurationChanges()` | `request`, `decide`, `cancel`, `get`, `readScope` |
-| Server | `listConfigurationHistory`, `exportConfiguration`, `requestConfigurationImport` | History; a scope's values as a document; that document as one ordinary pending change |
-| Server | `exportConfigurationTenantData`, `disposeConfigurationTenant`, `disposeConfigurationGroup`, `exportConfigurationAccountData`, `disposeConfigurationAccount` | The layer's part in tenant export, disposal and data-subject requests |
-| Server | `migrateConfigurationDatabase()`, `relayConfigurationOutbox`, `runConfigurationMaintenance()` | Migrations, events, scheduled work |
+**Retries and duplicates.** Version 1 has no request idempotency key. After a lost response, read the scope (`openChanges`, `digests`) before sending again: a repeat of an applied change conflicts with `values-changed`, but a repeat of a pending one creates a second request. Decisions and cancellations are safe to repeat: the second is `conflict`.
 
-HTTP under `/api/configuration`: `GET /public`, `GET /`, `GET /admin`, `POST /changes`, `GET /changes/{id}`, `POST /changes/{id}/decision`, `POST /changes/{id}/cancel`, `GET /history`. Errors are `{ code, messageKey, reason? }`: `unauthenticated` 401, `forbidden` 403, `insufficient-assurance` 403, `validation-failed` 400, `conflict` 409, `unavailable` 503. `reason` comes only with `conflict` and `validation-failed` (`values-changed`, `scope-closing`, `scope-read-only`, `own-request`, `already-decided`, `change-differs`, `host-taken`, …; `CONFIGURATION_CONFLICT_REASONS`).
+## Errors
+
+HTTP errors are `{ code, messageKey, reason? }`; server functions throw `ConfigurationFailure`.
+
+| Code | Status | Meaning | Caller |
+|---|---|---|---|
+| `unauthenticated` | 401 | No signed-in subject | Sign in |
+| `forbidden` | 403 | Refused, or the thing does not exist; never says which | Do not retry |
+| `insufficient-assurance` | 403 | Step-up needed | Step up, repeat |
+| `validation-failed` | 400 | Invalid input; `reason` is a code | Correct |
+| `conflict` | 409 | State moved or a rule refused; `reason` is a code | Reload, decide again |
+| `unavailable` | 503 | A port, store or definition cannot answer | Retry later; after a write, reconcile first |
+
+Conflict reasons (`CONFIGURATION_CONFLICT_REASONS`): `values-changed`, `scope-closing`, `scope-read-only`, `own-request`, `controlled-identity`, `already-decided`, `not-open`, `change-differs`, `requirement-raised`, `risk-raised`, `not-governing`, `permission-lost`, `setting-changed`, `host-taken`. Validation reasons are codes such as `unknown-setting`, `not-settable-here`, `locked-setting`, `owner-constraint`, `reference-missing` or a value schema's code.
+
+Errors, events and logs never carry a value, name or raw exception. Failures are projected through Error Normalisation; an unrecognised one is `unavailable`.
+
+## Events
+
+Written to the outbox in the same transaction as the fact, delivered at least once and in order by `relayConfigurationOutbox`. A `publish` that rejects leaves the event pending. Deduplicate by `eventId`; a receipt is not proof of any downstream action.
+
+Envelope: `{ eventId, type, occurredAt, correlationId, actorId: string | null, data }`.
+
+| `type` | `data` |
+|---|---|
+| `configuration.change-requested` | `changeId, scope, scopeId, governingGroupId, keys, risk, route, requiredApprovals, expiresAt, appliesAt` |
+| `configuration.change-held` | `changeId, heldUntil` |
+| `configuration.change-decided` | `changeId, outcome: 'applied' \| 'rejected' \| 'expired' \| 'cancelled', approverIds, reasonCode` |
+| `configuration.changed` | `scope, scopeId, keys, changeId` |
+| `configuration.reset` | `scope, scopeId, reasonCode: 'tenant-disposed' \| 'group-disposed' \| 'account-closed'` |
+| `configuration.retention-applied` | `history, changes` |
+
+`scopeId` is `null` at platform scope. Notify approvers from `change-requested`: Configuration sends no mail.
+
+Consumed, through `applyConfigurationIdentityEvent` (idempotent by `eventId`; other types are ignored; a malformed known type is `validation-failed`): `tenant.created`, `tenant.closing`, `tenant.closing-cancelled`, `tenant.closed` (`disposal: 'due' | 'deferred'`), `tenant.disposal-due`, `group.deleted` (`disposal`), `group.disposal-due`, `identity.closed`.
 
 ## Permissions
 
-Add `CONFIGURATION_PERMISSIONS` to Authorisation's catalogue, register their resource types (`configuration.settings`, `configuration.group-settings`, …: the resource is the governing group itself) and name them in roles explicitly: `high` and `critical` are outside wildcards.
+Add `CONFIGURATION_PERMISSIONS` to Authorisation's catalogue, register their resource types (the permission before the colon; the resource is the governing group) and name them in roles explicitly.
 
 | Permission | Risk | Allows, on the governing group |
 |---|---|---|
@@ -205,50 +488,334 @@ Add `CONFIGURATION_PERMISSIONS` to Authorisation's catalogue, register their res
 | `configuration.tenant-settings:manage` | high | Requesting and approving a tenant's changes, on one of its root groups |
 | `configuration.platform-settings:manage` | critical | Reading, requesting and approving platform changes, on the platform group |
 
-How a change is decided: every change is a pending change, whatever its risk. The requester must hold the scope's permission now (`strong`); its risk is the highest of each key's risk, the permission's risk and, at `platform`, `high`; the requester steps up to it (`high` aal2; `critical` aal2, phishing resistant, within 15 minutes). `low` and `medium` apply at once. `high` and `critical` need one approver who holds the same permission, else an owner of the parent or root group, else a published delay (72 or 168 hours). An approval is bound to the change's digest; every rule is checked again on applying.
+Membership, hierarchy and tenant creation confer nothing.
 
-## Definition evidence
+## Host ports
 
-New host declarations passed to `composeConfiguration` require `owner`, positive integer `version`, and async `validate(context)`; account scopes additionally require `accountOperational: true` and organisational sensitivity. The owner validates deployment/default values, requests and activation. A refused activation is rejected; a failed provider leaves the operation unavailable. Approval digests bind a snapshot of the declaration. Applied values and history retain this evidence. Server effective answers include per-key `revisions` with recorded change ID, effective time, definition owner/version and qualification. Legacy stored values are explicitly unverified, deployment/default values have no invented persisted revision, and a selected incompatible definition produces `unavailable` rather than fallback. The history endpoint includes the prior and next definition evidence. Legacy pending requests must be proposed afresh; existing stored values retain null historical evidence. Changing semantic refinements requires the owner to increment the version. Definition migration is a deliberate single-key governed transition: supply `transition: { kind: 'definition-migration', key, expectedRevision }` with the current stored revision, replacement value and expected value digest. The source owner must validate the transition under a newer definition; owner changes and version downgrades are refused. Rollback uses `transition: { kind: 'rollback', key, expectedRevision, historyChangeId }` and the historical previous value; incompatible historical values cannot be reactivated. Both require at least high risk and normal scope governance; neither rewrites history. The administration GUI supports migration and rollback review. Legacy individual-provider registration is unchanged.
+Every port rejects on failure; Configuration then fails closed, never acting on a null, partial or stale answer.
 
-## Screens
+```ts
+type Consistency = 'strong' | 'bounded'
+interface ConfigurationSubjectResolver { resolve(event: unknown): Promise<ConfigurationSubject | null> }
+interface ConfigurationDirectory {                                   // Identity
+  describeGroup(groupId: string, o: { consistency: Consistency }): Promise<{ groupId: string; tenantId: string
+    kind: 'personal' | 'standard'; state: 'active' | 'archived' | 'orphaned' | 'deleted'; lineage: readonly string[] } | null>  // root first
+  describeActor(identityId: string, o: { consistency: Consistency }): Promise<{ identityId: string; kind: 'person' | 'service'
+    personalGroupId: string | null; memberships: readonly { groupId: string; tenantId: string }[] } | null>
+}
+interface ConfigurationGovernance {                                  // Identity, always strong
+  describeGroup(i: { groupId: string; identityId: string; correlationId: string }): Promise<{
+    groupId: string; tenantId: string; kind: 'personal' | 'standard'; state: 'active' | 'archived' | 'orphaned' | 'deleted'
+    parentId: string | null; rootId: string; approvalsRequired: Record<ConfigurationRisk, number>; referenceRequired: boolean
+    safetyPeriods: { publishedDelayHighHours: number; publishedDelayCriticalHours: number; approvalExpiryDays: number }
+    recoveryHoldEndsAt: string | null; controlledIdentityIds: readonly string[] } | null>
+  isOwner(i: { identityId: string; groupId: string }): Promise<boolean>
+  countOwners(i: { groupId: string; excluding: readonly string[] }): Promise<number>
+}
+interface ConfigurationAccessDecision {                              // Authorisation
+  allows(i: { identityId: string; permission: string; groupId: string; consistency: Consistency }): Promise<boolean>
+  countQualifying(i: { permission: string; groupId: string; excluding: readonly string[] }): Promise<number>  // people only
+  riskOf(permission: string): Promise<ConfigurationRisk>
+}
+interface ConfigurationTenants { describeTenant(tenantId: string): Promise<{ tenantId: string; state: 'active' | 'closing' | 'closed' } | null> }
+interface ConfigurationClock { now(): Date }
+interface PostgresPoolLike { query(text: string, values?: readonly unknown[]): Promise<unknown>; connect(): Promise<unknown> }  // pg-compatible
+```
 
-Administration uses a container-aware workspace and shared UI adaptive rows. The authorised catalogue alone supplies categories; reserved site settings are grouped for readability, other keys use their namespace, and hosts may localise `configuration.admin.category.<namespace>` and `configuration.setting.<key>`. Search spans all authorised categories; history search filters the already-authorised returned entries only. Existing routes, server contracts, scope, change/approval/rollback semantics and optional presentation boundaries are unchanged. Inline editors reflow on narrow hosts and restore trigger focus on cancellation. Host composes UI once as before.
+Without `tenants`, tenant states come from Identity's events and `syncConfigurationTenants`. Without `clock`, the system clock is used; where time matters the host supplies its qualified clock. The host schedules `runConfigurationMaintenance()` and the relay, for example every minute.
 
+The exported adapters `configurationDirectoryFromIdentity`, `configurationGovernanceFromIdentity`, `configurationAccessDecisionFromAuthorisation`, `configurationSubjectResolverFromAuthentication`, `configurationGroupResource` and `configurationPermissionRisk` take the providers' functions as arguments, typed structurally. They translate vocabulary, decide nothing and pass failures on.
 
-The optional history screen at `/configuration/history` uses the same scope selector and server-authorised history endpoint as the settings and changes screens. It lists the latest 100 applied setting changes, including the previous and applied values, UTC timestamp and change identifier. It does not perform rollback or reveal unauthorised scopes. The path is configurable via `configuration.pages.paths.history`.
+## Consumed contracts
 
-The presentation part uses the public `@nuxt-layers/ui` components (UI 0.1.0 with Configuration primitives). Hosts rendering Configuration administration screens install UI at the accepted revision, include `@nuxt-layers/ui` once in their `extends`, and import `@nuxt-layers/ui/tailwind.css` in the same Tailwind pipeline as `@nuxt-layers/theme-manager/presentation.css` and `@nuxt-layers/configuration/tailwind.css`. Theme Manager remains the sole semantic styling authority. Headless server functions and contracts do not use UI. The ConfigurationAlert component retains its public props and error-focus behaviour; recursive schema editing, scopes, approval decisions and persistence remain Configuration-owned.
-
-| Page | Default path | Scope, from the query |
+| Provider | Used for | When unavailable |
 |---|---|---|
-| Settings | `/configuration` | `?scope=platform`, `?scope=tenant&governingGroupId=…` (and `&tenantId=…` on the platform's host name), `?scope=group&groupId=…`, `?scope=account` |
+| Application PostgreSQL 16 or later | Own schema; scoped runtime and migration roles | Startup rejects; operations `unavailable` |
+| Identity contract 1 | Directory, access governance, tenant lifecycle events | `unavailable`; nothing cached is substituted |
+| Authentication | Principal and assurance. A service or guest assertion has no human level: never substitute one | `unauthenticated` or `unavailable` |
+| Authorisation | Access decisions and qualifying counts; the host binds the current published calls to these shapes | Refused or `unavailable` |
+| Clock | `now()` | System clock only when none is composed |
+| Error Normalisation 0.1.0 | Safe failure projection | Generic `unavailable` |
+| UI 0.1.0, Theme Manager | Administration screens only | Headless use is unaffected |
+
+## Data rights, retention and security
+
+Values are organisational facts. An address or contact point can still be personal data (a sole trader's home), so it is declared `possibly-personal`: it never reaches events or logs, contact points name a role or mailbox, and a named person is referred to by Identity's identifier and shown through Profile. Change records, approvals and history hold actor identifiers and are personal data.
+
+Maintenance erases `possibly-personal` history and decided changes after the retention period. Current values remain until changed or disposed. Disposal is by the owner event or the `dispose…` functions; account disposal follows `identity.closed`. Legal holds are not enforced in version 1: do not call disposal for held data.
+
+Never put a secret, token or credential in a setting. Render text as text. Administration pages are sent with `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
+
+## Screens and headless surface
+
+| Page | Default path | Scope from the query |
+|---|---|---|
+| Settings | `/configuration` | `?scope=platform`, `?scope=tenant&governingGroupId=…` (plus `&tenantId=…` on the platform's host), `?scope=group&groupId=…`, `?scope=account` |
 | Changes | `/configuration/changes` | As above |
+| History | `/configuration/history` | As above; latest 100 entries; no rollback from history search |
 
-Move them with `configuration: { pages: { paths: { settings, changes } } }`; keep only the components with `pages: { enabled: false }`. ADR-0009's `presentation: false` is not offered yet: components (`ConfigurationSiteName`, `ConfigurationOrganisationDetails`, `ConfigurationContact`, `ConfigurationSocialLinks`, `ConfigurationLegalLinks` and the administration ones) are auto-registered but render only where used.
+Screens use `@nuxt-layers/ui` components: include `@nuxt-layers/ui` once in `extends` and import its `tailwind.css`, Theme Manager's `presentation.css` and this package's `tailwind.css` in one Tailwind pipeline. Theme Manager is the only styling authority. Wording is the en-GB `configuration.*` catalogue; label a host's setting with `configuration.setting.<key>`, a category with `configuration.admin.category.<namespace>` and a field with `configuration.field.<name>`. Keep legible `pen-muted-default` on `fill-base-default`, `edge-error-default` on `fill-input-default` and `edge-base-active` on `fill-base-default`.
 
-Wording: the en-GB catalogue's `configuration.*` keys, overridden in `app.config.ts` under `configuration.messages`; errors `configuration.error.<code>`, reasons `configuration.reason.<reason>`. Label a host's own setting with `configuration.setting.<key>` (else the key shows) and a form field with `configuration.field.<name>`. Keep legible: `pen-muted-default` on `fill-base-default`, `edge-error-default` on `fill-input-default`, `edge-base-active` on `fill-base-default`.
+A screen the host draws itself must still: take the person only from the resolver and the tenant only from the host name; send the headers above; send state changes with a same-host `Origin`; send `expected` digests and the change `digest`, reloading on `values-changed` or `change-differs`; show what a change would do beside what is in force, with risk and provenance; render values as text; present refused and unknown things alike; meet WCAG 2.2 AA in light and dark.
 
-## Headless surface
+# Part B: target additions
 
-A screen the host draws itself must still:
+Nothing in this part is implemented. Names, shapes and behaviour are the contract an implementation must provide as minor releases, and that test doubles reproduce. Ports to providers without a published contract are Configuration's own receiving interfaces; they are not claims about those providers.
 
-- take the signed-in person only from the subject resolver and the tenant only from the host name, and decide nothing: every action is decided again on the server;
-- send administration pages with `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store` (the layer's pages set them);
-- send state-changing requests with an `Origin` on the request's own host;
-- send each changed key's `expected` digest with a change, and a decision with the change's `digest`, reloading on `values-changed` or `change-differs`;
-- show what a change would do beside what is in force, with its risk and provenance;
-- render values as text, never markup; show a refused or unknown tenant, group or change alike;
-- meet WCAG 2.2 AA in light and dark mode.
+## Target composition
+
+```ts
+interface ConfigurationTargetComposition extends ConfigurationComposition {
+  mode?: 'durable' | 'deployment-only'              // default durable
+  procedure?: { policy: ConfigurationPolicyPort; workflow?: ConfigurationWorkflowPort }
+  siteBinding?: { tenantForHost(host: string): Promise<{ tenantId: string | null; installationPublic: boolean } | 'refused'> }
+  evidence?: ConfigurationEvidencePort
+  constraints?: ConfigurationConstraintPort
+  ids?: { newId(): string }                          // UUID Generator: canonical UUIDv7
+  references?: { validate(i: { key: string; value: unknown; scope: ScopeContext }): Promise<boolean> }  // theme, asset, host name
+  diagnostics?: { record(entry: { code: string; severity: 'info' | 'warning' | 'error'; operation: string
+    correlationId?: string; durationMs?: number; reason?: string }): void }   // Logging; never blocks, no values
+  settings?: Partial<ConfigurationOwnSettings>
+  presentation?: boolean                             // default true; false mounts no UI
+}
+```
+
+`composeConfiguration` accepts it; unused options change nothing. `deployment-only` needs no database, serves only validated deployment values and defaults, and refuses every scoped read and every change with `unavailable`. It is chosen at startup, never entered on failure. `references`, when composed, checks built-in theme, asset and host-name references with their owners; a failure to answer refuses that key's change. Digests and canonical JSON stay as in version 1 whichever Cryptographic provider computes them. Diagnostic codes are `configuration.registration-failed`, `.resolution-unavailable`, `.change-conflict`, `.activation-blocked`, `.dependency-failed`, `.maintenance-overdue`, `.relay-failed`, `.recovery-failed`, `.capacity-exceeded`, `.lifecycle-reconciled`, `.ready` and `.stopped`. With `siteBinding`, an unbound host is refused unless it is the installation's public host, and `site.host-names` is validated but never used to route.
+
+## Target effective answers
+
+Version 1 answers stay as they are. This adds a qualified, per-key answer.
+
+```ts
+type Instant = string
+type ScopeContext =
+  | { kind: 'platform' } | { kind: 'tenant'; tenantId: string }
+  | { kind: 'group'; tenantId: string; groupId: string } | { kind: 'account'; identityId: string }
+type EffectiveEntry = {
+  key: string
+  status: 'effective' | 'absent' | 'unconfigured' | 'unavailable'
+  value?: unknown                                   // only when effective
+  source?: { kind: string; reference?: string; revision: string }  // reference omitted where restricted
+  definitionVersion?: number
+  validFrom?: Instant; validUntil?: Instant
+}
+type ScopeEffectiveAnswer = { context: ScopeContext; observedAt: Instant; revision: string
+  completeness: 'complete' | 'partial' | 'unavailable'; entries: readonly EffectiveEntry[] }
+type HistoricalAnswer = ScopeEffectiveAnswer & { at: Instant }
+
+function resolveScopeEffective(caller: ConfigurationSubject, input: { context: ScopeContext; keys: readonly string[]
+  atomicRequired: boolean }): Promise<ScopeEffectiveAnswer>
+function resolveHistorical(caller: ConfigurationSubject, input: { context: ScopeContext; keys: readonly string[]
+  at: Instant }): Promise<HistoricalAnswer>
+```
+
+- One entry per requested key (at most 200). `absent` is an optional key with no value; `unconfigured` is a key a mode requires with none; neither is `null`, which is a value only where the schema allows it.
+- `revision` in `source` is a non-empty string for every effective entry, including deployment and default values, stable while the value and its definition are unchanged.
+- A partial answer names unavailable keys and substitutes nothing. With `atomicRequired`, unless every key is qualified from one snapshot the whole answer is `unavailable`.
+- A historical read uses the definitions, ownership and values then in force; without enough evidence it answers `partial` or `unavailable`, never today's value. It needs `configuration.history:view`.
+- A consumer records the revision it relied on for consequential decisions, and decides separately what a later change means.
+
+The validator context gains an optional `effective?: { inherited?: unknown }`, the value that would apply without the candidate, so that an owner can allow narrowing only. Validators must accept its absence by refusing anything they cannot judge.
+
+## Target resource contexts
+
+`getConfigurationResources(): ResourceSettings<ConfigurationSubject>` is the server entry. A domain registers its own resource types; registration is trusted, server-side and at startup, with one owner per type. It reconciles Booking's need for offering and pool settings.
+
+```ts
+type ResourceContext = { tenantId: string; ownerGroupId: string; owner: string; type: string; id: string }
+type ContextProof = { context: ResourceContext; revision: string; observedAt: Instant; validUntil: Instant; active: boolean }
+type ResourceRegistration = { owner: string; type: string; keys: readonly string[]; fallback: 'group'|'tenant'|'none'; contractVersion: string
+  qualify(context: ResourceContext): Promise<ContextProof | null>
+  validate(context: ResourceContext, candidate: Readonly<Record<string, unknown>>): Promise<{ valid: boolean; reason?: string }> }
+type EffectiveAnswer = { context: ResourceContext; observedAt: Instant; revision: string; completeness: 'complete'|'partial'|'unavailable'; entries: readonly EffectiveEntry[] }
+type ResourceChange = { context: ResourceContext; requestId: string; expectedRevision: string; changes: readonly { key: string; operation: 'set'|'clear'; value?: unknown }[]; effectiveFrom?: Instant; purpose: string; procedureRef?: string }
+type ChangeReceipt = { requestId: string; status: 'accepted'|'pending'|'applied'|'rejected'|'cancelled'|'expired'|'conflicted'|'unknown'; revision?: string; reason?: string }
+interface ResourceSettings<C> {
+  registerResourceContext(registration: ResourceRegistration): Promise<{ registered: boolean; revision?: string }>
+  resolveEffective(caller: C, input: { context: ResourceContext; keys: readonly string[]; atomicRequired: boolean }): Promise<EffectiveAnswer>
+  requestChange(caller: C, change: ResourceChange): Promise<ChangeReceipt>
+  reconcileCommand(caller: C, input: { context: ResourceContext; requestId: string }): Promise<ChangeReceipt>
+}
+```
+
+- `qualify` is independent and read-only and never waits on the originating change. A missing, inactive, stale or mismatched proof refuses.
+- Resolution is resource, then only the registered fallback's eligible chain (group and ancestors, tenant, platform, deployment, default); `none` is the resource value, deployment and default only. No implicit account fallback, no resource hierarchy.
+- Only registered keys are read or written. `set` requires `value`; `clear` forbids it.
+- The same `requestId` with the same content returns the recorded receipt; with different content it is `rejected` (`idempotency-conflict`). A timeout after a possible effect is `unknown`: reconcile the same `requestId`; never issue a new one.
+- Changes need `configuration.resource-settings:manage` and the domain's own authority. Transferring or closing a resource never moves its settings silently.
+
+## Target governed procedure
+
+Applies only when `procedure` is composed. Risk alone then creates no approval or delay; assurance floors, permissions and separation remain.
+
+```ts
+type ProcedureFacts = { changeId: string; digest: string; target: ConfigurationChangeTarget | ResourceContext
+  tenantId: string | null; requesterId: string; keys: readonly string[]; definitionVersions: Record<string, number>
+  risk: ConfigurationRisk; kind: 'change' | 'rollback' | 'definition-migration' | 'import'
+  requestedAt: Instant; effectiveFrom?: Instant }
+type ProcedureRequirement =
+  | { outcome: 'not-applicable'; policyRevision: string }
+  | { outcome: 'required'; policyRevision: string; procedureRequired: boolean; independentApproval: boolean
+      holdUntil?: Instant; expiresAt?: Instant }
+  | { outcome: 'refused'; policyRevision: string; reason: string }
+  | { outcome: 'unavailable' }
+type ProcedureCompletion = { procedureRef: string; changeId: string; digest: string
+  outcome: 'pending' | 'completed' | 'refused' | 'withdrawn'
+  participantIds: readonly string[]; policyRevision: string; outcomeRevision: string; validUntil: Instant }
+interface ConfigurationPolicyPort { evaluateChange(facts: ProcedureFacts): Promise<ProcedureRequirement> }
+interface ConfigurationWorkflowPort {
+  open(facts: ProcedureFacts, requirement: ProcedureRequirement): Promise<{ procedureRef: string }>   // idempotent by changeId
+  status(procedureRef: string): Promise<ProcedureCompletion>
+  decide(i: { procedureRef: string; subject: ConfigurationSubject; digest: string; decision: 'approve' | 'reject'
+    requestId: string }): Promise<ProcedureCompletion>
+  cancel(i: { procedureRef: string; requestId: string }): Promise<void>
+}
+```
+
+- `not-applicable` must be explicit. `unavailable`, or `required` with a procedure and no Workflow, leaves the request pending or refuses it; no local vote, route or delay is invented.
+- A completion counts only if it binds this `changeId` and `digest`, the current policy revision and a participant set that excludes the requester and controlled identities where separation is required, and is unexpired. It is checked again at activation.
+- The version 1 shapes are reused: no requirement is `route: 'none'`; a procedure is `route: 'approvers'`, status `awaiting`; a hold or future instant alone is `route: 'published-delay'`, status `delayed`. `ConfigurationChange` gains `blockedBy?: ('procedure' | 'hold' | 'scheduled' | 'dependency' | 'evidence' | 'retry')[]` and `effectiveFrom?`.
+- A changed policy follows its stated in-flight rule, else the request is re-evaluated; it is never silently weakened.
+- Request bodies gain an optional `requestId` (UUID) and `effectiveFrom`. A repeated `requestId` with the same content returns the recorded change; with different content it is `conflict` (`idempotency-conflict`).
+
+## Target operations
+
+Additional server functions and routes, equivalent in permission, validation and outcome. Lists are cursor-paged (`{ items, nextCursor?, observedAt }`, at most 100 per page), filtered by authority before counting, with stable ordering.
+
+| Operation | HTTP under `/api/configuration` | Permission | Input → output |
+|---|---|---|---|
+| `describeCatalogue` | `GET /catalogue` | view | context, key or prefix, cursor → authorised declarations |
+| `resolveScopeEffective`, `resolveHistorical` | `GET /effective`, `GET /history/effective` | view; history | as above |
+| `previewChange` | `POST /changes/preview` | manage | change request → candidate digest, current and proposed values, validation, required assurance and procedure; commits nothing |
+| `listChanges` | `GET /changes` | view | scope, status, key, risk, interval, cursor → changes |
+| `reconcileCommand` | `GET /commands/{requestId}` | requester, view | → recorded receipt or `unknown` |
+| `listHistoryPage` | `GET /history/page` | history | scope, key, interval, cursor → entries |
+| `previewRollback`, `requestRollback`, `previewMigration`, `requestMigration` | `POST /changes/rollback[/preview]`, `POST /changes/migration[/preview]` | manage | revision or new definition, expected revision → preview or `ConfigurationChange` |
+| `exportConfigurationPage` | `POST /export` | export | scope, keys, history interval?, cursor → export page |
+| `previewImport`, `requestImport` | `POST /import[/preview]` | import and manage | document, target → differences or one change per ≤50 keys, each separate |
+| `querySummary` | `GET /reports/summary` | reports | scope, interval, dimensions → qualified counts, never values |
+| `getStatus`, `recoverWork` | `GET /status`, `POST /operations/recover` | operations | safe health; exact job and request identifier → receipt |
+| `disposeScope` | server only | lifecycle | owner event or rights instruction, holds, request identifier → `{ disposed, held, remaining, complete }` |
+
+The export page is `{ format: 'configuration', version: 2, installationId, observedRevision, observedAt, entries: { key, owner, definitionVersion, operation: 'set' | 'clear', value?, provenance }[], history?, nextCursor?, coverage }` of at most 1 MiB. Import accepts this and the version 1 document; it treats every entry as a proposal, rejects unknown fields and locked keys, and transfers no access, approval or source identity.
+
+With `constraints`, a port `check(i: { scope; keys; action: 'disclose' | 'change' | 'dispose' }): Promise<{ allowed: boolean; reason?: string; holds?: string[] } | 'unavailable'>` supplies Legal Compliance and Privacy restrictions; `unavailable` refuses the affected action and holds disposal.
+
+With `evidence`, `admit(record: { sourceEventId: string; type: string; action: string; risk: ConfigurationRisk; actorId: string | null; scope; changeId?: string; outcome: string; occurredAt: Instant; correlationId: string; digest?: string }): Promise<{ status: 'accepted'; evidenceId: string } | { status: 'pending' | 'rejected' | 'unavailable' }>` sends values-free accountability evidence to Audit, which resolves the actor and scope from its own trusted context. Types are `configuration.definition-changed`, `.protected-access`, `.access-denied`, `.change-requested`, `.change-decided`, `.change-applied`, `.change-refused`, `.import-export`, `.lifecycle-changed` and `.recovery`. Where prior evidence is required and not accepted, a high or critical change does not take effect. Events, history and logs are never presented as Audit custody.
+
+Target screens add `/configuration/operations`, catalogue search, preview before submission, rollback and migration from history, paging, import and export, and `help/` and `i18n/` resources for every state, reason and field.
+
+## Target events, errors and permissions
+
+- New events, emitted only when `settings.definitionEvents` is true: `configuration.definition-activated` and `configuration.definition-retired` (`owner, key, previousVersion, version`). Version 1 `configurationEventSchema` does not accept them.
+- New codes, from new operations and options only: `capacity-exceeded` (429, reduce or back off) and `unconfigured` (503, fix the composition). Existing operations keep the six version 1 codes.
+- Further reasons: `idempotency-conflict`, `policy-unavailable`, `procedure-required`, `procedure-invalid`, `hold-active`, `time-unavailable`, `evidence-unavailable`, `dependency-unavailable`, `incompatible-definition`, `limit-exceeded`.
+- New permissions, exported separately as `CONFIGURATION_TARGET_PERMISSIONS`: `configuration.resource-settings:manage` (at least medium), `configuration.history:view`, `configuration.settings:export`, `configuration.settings:import`, `configuration.reports:view`, `configuration.operations:manage`, `configuration.lifecycle:manage`. Export needs view as well; import needs manage. None widens what a subject can see. Existing routes keep their version 1 permissions.
+
+## Target limits and own settings
+
+Limits for target operations and resource contexts: 10,000 declarations; 50 keys per change; 200 keys per resolve; 64 lineage levels; 64 KiB per value; 256 KiB per command; JSON depth 16; 100 results and 1 MiB per page; 10,000 pending changes per installation and 1,000 per tenant. A host may tighten them. Provider calls are bounded to 5 seconds.
+
+```ts
+interface ConfigurationOwnSettings {
+  replayDays: number                   // default 30, 1–400
+  requestExpiryDays: number            // default 30, 1–365; governed mode
+  maintenanceIntervalSeconds: number   // default 60, 10–300; batches ≤100, backoff 5 s to 5 min
+  definitionEvents: boolean            // default false
+  limits: Partial<Record<string, number>>   // tighten only
+}
+```
+
+# Part C: verification and integration
+
+## Test doubles
+
+A consumer or host test needs no database and no provider. A conforming double:
+
+- implements the functions it uses with the types above, and resolves with `resolveConfiguration` over `buildConfigurationCatalogue(CONFIGURATION_SETTINGS, declarations)`;
+- reproduces precedence, locked keys, visibility by viewer, `null` for unknown or closed contexts and `validation-failed` for account plus group or tenant;
+- never lets one tenant, group or account see another's values, and answers unknown and refused alike with `forbidden`;
+- reproduces the change table, digests, `values-changed`, `change-differs`, `own-request`, step-up, expiry and `scope-read-only`;
+- can be told to fail: `unavailable` from any port, resolver or store, and `ConfigurationCompositionError` for a missing port;
+- for Part B, reproduces the per-key statuses, atomic reads, idempotency and `unknown` receipts.
+
+Doubles are for tests only: never composed in production, never a fallback, and never a way to skip a permission.
+
+## Acceptance and verification
+
+An implementation claims this contract only with evidence from a real scoped PostgreSQL store and a host that composes within 50 lines from this document alone.
+
+- Catalogue and precedence: every native key, custom declarations, locks, four scopes and resource contexts, absent against `null`, lineage, account and group separation, cross-tenant isolation.
+- Change: each route and state, step-up, self-approval and controlled identity refusal, 50-key atomicity, at most one commit among concurrent requests on one revision, rollback, migration, incompatible definition refusal.
+- Surfaces: each server function and route agrees on permission, validation and outcome; strict bodies, origin checks, no enumeration, no value in errors, events or logs.
+- Compatibility: a version 1 consumer and composition pass unchanged after every target addition.
+- Failure and recovery: restart, interrupted commit and relay, overdue maintenance, clock failure, each missing provider, restore, retention, disposal.
+- Capacity (target): with 1,000 declarations, 100 tenants, 10,000 active revisions and 20 concurrent callers, resolve 20 keys at p95 ≤250 ms and apply a 20-key change at p95 ≤1 s.
+- Presentation: all journeys, keyboard and assistive technology, light and dark, WCAG 2.2 AA.
+
+## Optional Clock presentation preferences (host-declared)
+
+The keys below are **not built in**. A host may declare them; Configuration neither imports nor invokes Clock.
+
+| Key | Default | Accepts |
+|---|---|---|
+| `clock.locale` | `en-GB` | `localeSchema` |
+| `clock.time-zone` | `UTC` | A time zone the server's `Intl` recognises |
+| `clock.hour-cycle` | `h23` | `h11`, `h12`, `h23`, `h24` |
+| `clock.date-pattern` | `dd/MM/yyyy` | 1–120 characters of the pattern set below |
+| `clock.time-pattern` | `HH:mm:ss` | as above |
+| `clock.date-time-pattern` | `dd/MM/yyyy HH:mm:ss` | as above |
+
+```ts
+import { z } from 'zod'
+import { defineConfigurationSetting, localeSchema } from '@nuxt-layers/configuration/contracts'
+
+const timeZone = z.string().min(1).max(100).refine((value) => {
+  try { new Intl.DateTimeFormat('en', { timeZone: value }); return true }
+  catch { return false }
+}, 'invalid-time-zone')
+const pattern = z.string().min(1).max(120).regex(/^[A-Za-z0-9 /:.'-]+$/, 'invalid-pattern-characters')
+
+const setting = (key: string, schema: z.ZodType<string>, value: string) => defineConfigurationSetting({
+  key, schema, default: value, owner: 'clock-preferences', version: 1, validate: async () => true,
+  scopes: ['platform', 'tenant', 'group'], visibility: 'members', sensitivity: 'organisational', risk: 'low',
+})
+
+export const clockPresentationDeclarations = [
+  setting('clock.locale', localeSchema, 'en-GB'),
+  setting('clock.time-zone', timeZone, 'UTC'),
+  setting('clock.hour-cycle', z.enum(['h11', 'h12', 'h23', 'h24']), 'h23'),
+  setting('clock.date-pattern', pattern, 'dd/MM/yyyy'),
+  setting('clock.time-pattern', pattern, 'HH:mm:ss'),
+  setting('clock.date-time-pattern', pattern, 'dd/MM/yyyy HH:mm:ss'),
+]
+```
+
+Pass these in the `catalogue` of the one `composeConfiguration` call, with the host's other declarations. Read them for the signed-in viewer with `readConfigurationForViewer({ subject, tenantId, groupId? })`, or server-side with `getConfiguration({ tenantId, keys, visibility: 'members' })` after the host's own authorisation.
+
+- Configuration checks shape only. It does not show that Clock accepts a pattern; never label one as Clock-validated, and never let a display pattern set a storage format.
+- Personal locale and time zone are Profile's. Keep these keys at platform, tenant and group scope unless the host has established a single source of truth with Profile.
+- Resolve on the server for each request, serialise only that viewer's values into the request payload, reuse them at hydration, keep personalised responses private and discard them on sign-out.
+
+## Open reconciliation
+
+These need their owners; do not settle them locally.
+
+| Item | State |
+|---|---|
+| Policy and Workflow | No published interface fits `ConfigurationPolicyPort` or `ConfigurationWorkflowPort`; the host adapts once theirs exist |
+| Clock setting keys | Clock declares camel-case `clock.*` keys, which the key grammar refuses; the keys below are host examples only |
+| Authorisation, Authentication, Identity | Their current contracts have moved on since the bundled adapters were typed; the host's type check is the proof, and service assertions have no human level |
+| Booking | Target resource contexts above answer its proposal; Booking's own binding shape maps to them in the host |
+| Attendance | Its `read({ tenantId, keys })` port maps to `getConfiguration` or `resolveScopeEffective`; narrowing-only validation needs the target `effective.inherited` |
+| Audit | Producer source and event definitions must be registered with Audit before the `evidence` option is usable |
+| Release | No tag or package version exists, although [the roadmap](docs/roadmap.md) records earlier version numbers |
 
 ## You will hit this
 
-- Tenant, group and identity identifiers are Identity's opaque UUIDv7s. Events and logs carry identifiers, keys and codes only, never a value.
-- Keys are `namespace.name`, lower-case ASCII with `-`. A duplicate, a reserved namespace or a default the schema refuses fails at start-up.
-- The docs name `app.config.ts` `configuration.values` and `NUXT_PUBLIC_CONFIGURATION_*` for deployment values; The current implementation reads only `provideConfigurationDeployment`.
-- A tenant's first host name is set from the platform's own host name, with `?tenantId=`. A host name belongs to one tenant (`host-taken`).
-- Group values are never served anonymously; `members` group values need a membership of that group, not an ancestor.
-- `forbidden` also means "does not exist". A missing required port throws `ConfigurationCompositionError` at first use and answers `unavailable`; nothing falls back.
-- Service identities never request or approve. Nobody approves their own change (`own-request`) or one by an identity they control.
-- A change within the requester's recovery hold waits until the hold ends. A closing tenant, or an archived or orphaned group, is read-only.
+- Tenant, group and identity identifiers are Identity's UUIDv7s; `forbidden` also means "does not exist".
+- Deployment values come only from `composeConfiguration` or `provideConfigurationDeployment`; no `app.config.ts` key or `NUXT_PUBLIC_CONFIGURATION_*` variable is read for them.
+- A tenant's first host name is set from the platform's own host, with `?tenantId=`. A host name belongs to one tenant.
+- Group values are never served anonymously, and `members` group values need membership of that group, not an ancestor.
+- Service identities never request or approve.
 - Account settings must not describe the person: names, contact details, locale, time zone and theme are Profile's.
