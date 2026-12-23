@@ -878,7 +878,7 @@ These need their owners; do not settle them locally.
 | Authorisation, Authentication, Identity | Their current contracts have moved on since the bundled adapters were typed; the host's type check is the proof, and service assertions have no human level |
 | Booking | Resource contexts above answer its proposal; Booking's own binding shape maps to them in the host |
 | Attendance | Its `read({ tenantId, keys })` port maps to `getConfiguration` or `resolveScopeEffective`; narrowing-only validation needs `effective.inherited` |
-| Message Queue | Its design registers twelve settings; its published contract (entry *Message Queue contract* in [RESOURCES.md](RESOURCES.md)) declares nine and omits `worker-concurrency`, `metadata-retention-days` and `backup-retention-days` |
+| Message Queue | Its design registers twelve settings; its published contract (entry *Message Queue contract* in [RESOURCES.md](RESOURCES.md)) declares nine and omits `worker-concurrency`, `metadata-retention-days` and `backup-retention-days`. Message Queue pull request 6 declares all twelve and is not yet merged |
 | Audit | Producer source and event definitions must be registered with Audit before the `evidence` port is usable |
 | Release | No tag or package version exists, although [the roadmap](docs/roadmap.md) records earlier version numbers |
 
