@@ -426,6 +426,21 @@ function resolveHistorical(caller: ConfigurationSubject, input: { context: Scope
 
 The validator context gains an optional `effective?: { inherited?: unknown }`, the value that would apply without the candidate, so that an owner can allow narrowing only. Validators must accept its absence by refusing anything they cannot judge.
 
+### Qualified Message Queue policy snapshot (target v2)
+
+Existing `defineConfigurationSetting` and `resolveScopeEffective(caller,{context,keys,atomicRequired:true})` remain unchanged. The MQ owner registers its twelve integer definitions, server visibility, version 1, exact bounds and cross-key base/max retry constraint. The bounds, defaults and authority for each are owned by Message Queue: *Configuration* (§5.1) in the entry *Message Queue conceptual design* of [RESOURCES.md](RESOURCES.md). Configuration enforces them only through the registered declarations. The keys are: max-claim-bytes, max-fanout, max-active-deliveries, max-custody, max-attempts, max-replays, retry-base-seconds, retry-max-seconds, retention-days, worker-concurrency, metadata-retention-days, backup-retention-days (all prefixed message-queue.). worker-concurrency and backup-retention-days allow platform scope only; remaining keys platform/tenant. No group/account/resource override. A tenant snapshot includes the inherited platform-only keys; no tenant substitute or partial fallback. Installation uses platform scope within the verified installation, never a fabricated tenant.
+
+```ts
+type QualifiedScopeSnapshot = ScopeEffectiveAnswer & { installationId:string; validUntil:Instant;
+  evidenceRef:string }
+function resolveQualifiedScopeSnapshot(caller: ConfigurationSubject, input:{
+  context:Extract<ScopeContext,{kind:'platform'|'tenant'}>;
+  keys:readonly string[]; atomicRequired:true
+}):Promise<QualifiedScopeSnapshot>
+```
+
+This additive target refinement of effective-settings uses one atomic revision, current active scope and independently verified caller. Exact unique requested keys must all have status effective, source revision, definitionVersion and qualified value; unknown, absent, stale, conflicting or unconfigured required entry makes completeness unavailable. EvidenceRef binds exact installation, scope, requested keys, snapshot revision and observation; validUntil is the earliest current source/authority validity, next known transition, or `limits.snapshotValiditySeconds` after observation, which policy defines. Re-read to confirm matching complete revision immediately before application and do not extend a stale answer. Definitions remain owner-owned; Configuration does not enforce MQ business retry or retention conditions beyond registered constraints, never reads MQ tables or waits for MQ. The old v1 map and existing v2 qualified reads are not changed.
+
 ## Resource contexts
 
 `getConfigurationResources(): ResourceSettings<ConfigurationSubject>` is the server entry. A domain registers its own resource types; registration is trusted, server-side and at startup, with one owner per type. It reconciles Booking's need for offering and pool settings.
@@ -447,10 +462,15 @@ interface ResourceSettings<C> {
 }
 ```
 
+- A definition is immutable within its version; an incompatible duplicate registration is refused.
 - `qualify` is independent and read-only and never waits on the originating change. A missing, inactive, stale or mismatched proof refuses.
-- Resolution is resource, then only the registered fallback's eligible chain (group and ancestors, tenant, platform, deployment, default); `none` is the resource value, deployment and default only. No implicit account fallback, no resource hierarchy.
+- The domain owner validates its business constraints; Configuration owns values, revisions, history and atomic application.
+- Resolution is resource, then only the registered fallback's eligible chain (group and ancestors, tenant, platform, deployment, default); `none` is the resource value, deployment and default only. No implicit account fallback, no resource hierarchy, no fabricated group. An invalid selected value, stale proof, denied access or unqualified constraint never falls through.
+- With `atomicRequired`, every required key, and the qualified absence of each optional key, comes from one revision, else the answer is `unavailable`. A pending or staged value is never effective.
 - Only registered keys are read or written. `set` requires `value`; `clear` forbids it.
 - The same `requestId` with the same content returns the recorded receipt; with different content it is `rejected` (`idempotency-conflict`). A timeout after a possible effect is `unknown`: reconcile the same `requestId`; never issue a new one.
+- Expected revision, permission, owner validation, policy and constraints are checked both at admission and at activation.
+- A consumer that cannot get a complete answer refuses the dependent commitment; for example, Booking registers its offering and pool types and keys, and maps one full answer into its rules.
 - Changes need `configuration.resource-settings:manage` and the domain's own authority. Transferring or closing a resource never moves its settings silently.
 
 ## Client functions and components
@@ -692,6 +712,7 @@ interface ConfigurationLimits {          // every member must be defined
   pendingPerInstallation: Limit; pendingPerTenant: Limit; maintenanceBatch: Limit
   maintenanceIntervalSeconds: number; retryMinSeconds: number; retryMaxSeconds: number
   providerTimeoutMs: number; publicCacheSeconds: number
+  snapshotValiditySeconds: number       // longest life of a qualified scope snapshot
 }
 type AssuranceRequirement = 'none' | { level: 'aal1' | 'aal2' | 'aal3'; phishingResistant: boolean; maxAgeSeconds: Limit }
 type ProcedureFacts = { operation: 'change' | 'rollback' | 'definition-migration' | 'import' | 'read' | 'administration'
@@ -857,6 +878,7 @@ These need their owners; do not settle them locally.
 | Authorisation, Authentication, Identity | Their current contracts have moved on since the bundled adapters were typed; the host's type check is the proof, and service assertions have no human level |
 | Booking | Resource contexts above answer its proposal; Booking's own binding shape maps to them in the host |
 | Attendance | Its `read({ tenantId, keys })` port maps to `getConfiguration` or `resolveScopeEffective`; narrowing-only validation needs `effective.inherited` |
+| Message Queue | Its design registers twelve settings; its published contract (entry *Message Queue contract* in [RESOURCES.md](RESOURCES.md)) declares nine and omits `worker-concurrency`, `metadata-retention-days` and `backup-retention-days`. Message Queue pull request 6 declares all twelve and is not yet merged |
 | Audit | Producer source and event definitions must be registered with Audit before the `evidence` port is usable |
 | Release | No tag or package version exists, although [the roadmap](docs/roadmap.md) records earlier version numbers |
 
@@ -869,42 +891,3 @@ These need their owners; do not settle them locally.
 - Group values are never served anonymously, and `members` group values need membership of that group, not an ancestor.
 - Service identities never request or approve.
 - Account settings must not describe the person: names, contact details, locale, time zone and theme are Profile's.
-
-## Proposed target contract extension — Booking reconciliation
-
-| Status | Value |
-|---|---|
-| Target compatibility | Next compatible target, subject to owner acceptance; current documented interfaces unchanged |
-| Implementation and verification | Extension not established as implemented, released or accepted |
-
-The approved [Configuration design](https://github.com/nuxt-layers/architecture/blob/de36c73ea30f89d5e925d991cdfc10e8079408be/docs/capabilities/configuration/capability-record.md) CFG-06 adds resource contexts to the existing platform/tenant/group/account contract. These are proposed owner-side server operations, not current exports. Use the existing trusted caller and setting declaration conventions; a target scope is never authority.
-
-```ts
-type Instant = string
-type ResourceContext = { tenantId: string; ownerGroupId: string; owner: string; type: string; id: string }
-type ContextProof = { context: ResourceContext; revision: string; observedAt: Instant; validUntil: Instant; active: boolean }
-type ResourceRegistration = {
-  owner: string; type: string; keys: readonly string[]
-  fallback: 'group' | 'tenant' | 'none'; contractVersion: string
-  qualify(context: ResourceContext): Promise<ContextProof | null>
-  validate(context: ResourceContext, candidate: Readonly<Record<string, unknown>>): Promise<{ valid: boolean; reason?: string }>
-}
-type EffectiveEntry = { key: string; status: 'effective'|'absent'|'unconfigured'|'unavailable';
-  value?: unknown; source?: { kind: string; reference?: string; revision: string };
-  definitionVersion?: number; validFrom?: Instant; validUntil?: Instant }
-type EffectiveAnswer = { context: ResourceContext; observedAt: Instant; revision: string;
-  completeness: 'complete'|'partial'|'unavailable'; entries: readonly EffectiveEntry[] }
-type ResourceChange = { context: ResourceContext; requestId: string; expectedRevision: string;
-  changes: readonly { key: string; operation: 'set'|'clear'; value?: unknown }[];
-  effectiveFrom?: Instant; purpose: string; procedureRef?: string }
-type ChangeReceipt = { requestId: string; status: 'accepted'|'pending'|'applied'|'rejected'|'cancelled'|'expired'|'conflicted'|'unknown';
-  revision?: string; reason?: string }
-interface ResourceSettings<C> {
-  registerResourceContext(registration: ResourceRegistration): Promise<{ registered: boolean; revision?: string }>
-  resolveEffective(caller: C, input: { context: ResourceContext; keys: readonly string[]; atomicRequired: boolean }): Promise<EffectiveAnswer>
-  requestChange(caller: C, change: ResourceChange): Promise<ChangeReceipt>
-  reconcileCommand(caller: C, input: { context: ResourceContext; requestId: string }): Promise<ChangeReceipt>
-}
-```
-
-Registration is trusted startup, one owner/type, allowed keys only, immutable compatible definition/version; reject duplicate incompatible declarations. Qualification requires current owner-provided existence, scope, lifecycle and revision evidence via independent read-only callback; never await the originating change. Configuration owns values, revisions, history and atomic application, while the domain owner validates business constraints. Resolve exactly selected resource, then only its declared eligible group/tenant/installation/deployment/default fallback according to existing locked and precedence rules; no implicit account fallback or fabricated group. Invalid selected value, stale owner proof, denied access or unqualified applicable constraint cannot fall through. Atomic reads are unavailable unless all requested required keys (and qualified absence for optional keys) are from one coherent revision; report per-key provenance, effective interval and qualification. Never return a staged candidate as effective. Change checks expected snapshot revision, same request identity/content, current permissions, owner validation and required procedure both at admission and activation; immutable history, scheduled work, atomic application. Same ID/content returns current authorised receipt, changed content conflicts; timeout after possible effect is unknown, reconcile same ID. Booking registers offering/pool types and its own declared keys, maps full snapshot into RuleView, refuses affected commitment if unavailable. No new direct SQL or public browser trust boundary. Verify incompatible registrations, scope isolation, override/clear, fallback, atomic reads, stale proof, concurrent changes, pending versus applied and replay under current authority.
