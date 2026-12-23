@@ -2,9 +2,25 @@
 
 Nuxt 4 foundation layer for the facts a site states about itself and its organisation: its name, the organisation's legal details and address, contact points, social links, legal pages and presentation defaults, for the platform, each tenant and each group; and the settings a host declares per account, which only the account's own person reads or changes.
 
-A platform foundation layer, not a member of the Identity and Access Management (IAM) suite. It reaches Identity and Authorisation only through ports the host supplies, never imports them, and follows the suite's approvals process for its own changes.
+A foundation layer, not a member of the Identity and Access Management (IAM) suite. It reaches other capabilities only through ports the host supplies.
 
-The layer exposes an HTTP API, client composables, administration screens, account-scoped settings, export/import and host-supplied IAM adapters. See the [standalone host contract](CONTRACT.md) for the current development integration.
+## Status
+
+| Item | State |
+|---|---|
+| Contract version 2 | The approved target in [CONTRACT.md](CONTRACT.md); not implemented |
+| Version 1 | Implemented here and superseded: it hardcodes approval routes, delays, retention and limits |
+| Release | None (`0.0.0`, no tag) |
+
+Version 2 takes approval, delays, expiry, retention, assurance and limits from user-defined policy and legal constraints.
+
+## Install
+
+```bash
+pnpm add "@nuxt-layers/configuration@github:nuxt-layers/configuration#master"
+```
+
+Add the layer to `extends`, run its migrations as an operator, and call `composeConfiguration` from one server plugin. Version 2 needs PostgreSQL, Identity, Authentication, Authorisation, Policy, Legal Compliance and Error Normalisation; UI and Theme Manager only for the screens. [CONTRACT.md](CONTRACT.md) *Install and compose* has the steps and *Current implementation* says what the code does today.
 
 ## Owns
 
@@ -27,24 +43,11 @@ The layer exposes an HTTP API, client composables, administration screens, accou
 
 An organisation's address or contact point can still be personal data (a sole trader's home, a named officer). Such settings are declared `possibly-personal`: they never reach events or logs, and a contact point names a role or a mailbox, never a person. Where a person must be named, the setting holds Identity's identifier and the page shows the name through Profile.
 
-## Interfaces
-
-| Direction | Interface | Purpose |
-|---|---|---|
-| Consumes from Identity | Directory, access-governance and tenant ports | Groups' tenant, lineage, kind and state; a tenant's state; approval requirements, safety periods and owners for the approval route |
-| Consumes from Identity | Its tenant and disposal events, through `applyConfigurationIdentityEvent` | Tenant states, and disposal of a group's or tenant's values when due |
-| Consumes from Authorisation | Access-decision port | Whether the subject may request or approve a change, and how many others qualify |
-| Consumes from the host | Subject resolver, database, clock, setting declarations | The signed-in subject and its assurance; storage under ADR-0002; the host's and other layers' own settings |
-| Provides to pages | `useConfiguration()`, `useConfigurationHead()`, `Configuration*` components | Values in force, head and SEO defaults, and administration pages with pending changes |
-| Provides to other layers, through the host | `getConfiguration()` | Values the host passes into other layers' ports (for example the site name in Authentication's emails) |
-| Publishes | `configuration.change-requested`, `configuration.change-decided`, `configuration.change-held`, `configuration.changed`, `configuration.reset` | Keys, scopes, identifiers and codes only, never a value |
-
 ## Documentation
 
-- [Host contract](CONTRACT.md): the one page a host needs to compose the layer (ADR-0012 §6)
-- [Contract](docs/contracts.md) (version 1): boundaries, declarations, scopes and precedence, visibility, changes and approvals, events, ports, server functions, HTTP API and presentation
-- [Roadmap](docs/roadmap.md)
-- Clock presentation preferences are optional **host-declared settings**, not built-in keys; their complete integration is in [CONTRACT.md](CONTRACT.md).
+- [Public contract](CONTRACT.md): everything a host, consumer, implementer or test double needs
+- [Design notes for version 1](docs/contracts.md) and [roadmap](docs/roadmap.md)
+- [Contributing](CONTRIBUTING.md), [agent instructions](AGENTS.md), [changelog](CHANGELOG.md) and [resources](RESOURCES.md)
 
 ## Local regression tests
 
@@ -93,6 +96,6 @@ suites are skipped locally; CI requires database configuration.
 
 `python3 scripts/check_markdown.py` checks headings, local links and unsupported development references.
 
-## Governing decisions and specifications
+## Governing sources
 
-The authoritative ecosystem rules live in `nuxt-layers/architecture-rules`. The [host contract](CONTRACT.md) records Configuration's supported integration surface, including optional Clock presentation preferences; [docs/contracts.md](docs/contracts.md) explains the implementation boundaries.
+The architecture, decisions and standards that bind this repository are listed in [RESOURCES.md](RESOURCES.md).

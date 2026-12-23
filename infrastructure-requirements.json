@@ -7,9 +7,18 @@
       "kind": "database",
       "port": "ConfigurationDatabase",
       "contract": "CONTRACT.md",
-      "compatibility": "PostgreSQL with pg-compatible pools, owner schema, distinct scoped migration and runtime identities; Docker Desktop application-postgresql (PostgreSQL 18)",
+      "compatibility": "PostgreSQL 16 or later through a pg-compatible pool (Docker Desktop application-postgresql is PostgreSQL 18); a Configuration-owned schema; separate scoped migration and runtime roles; encrypted connections and backups; recoverable, isolated restore. The target deployment-only mode needs no database.",
       "optional": false,
-      "failureBehavior": "Reject startup or return unavailable for affected reads and writes; no ephemeral fallback. DB-01 requires real scoped migration, tenant and cross-owner denial, and recovery evidence."
+      "failureBehavior": "Reject startup or return unavailable for affected reads and writes; no ephemeral fallback."
+    },
+    {
+      "id": "host-utc",
+      "kind": "utc-synchronisation",
+      "port": "ConfigurationClock",
+      "contract": "CONTRACT.md",
+      "compatibility": "Infrastructure-owned UTC synchronisation supplied through the clock port; Configuration selects no time source.",
+      "optional": false,
+      "failureBehavior": "A supplied clock that fails makes timed operations unavailable. Activation, expiry and erasure are held without trusted time."
     }
   ]
 }
