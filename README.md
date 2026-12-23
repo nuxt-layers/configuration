@@ -8,9 +8,11 @@ A foundation layer, not a member of the Identity and Access Management (IAM) sui
 
 | Item | State |
 |---|---|
-| Contract version 1 | Implemented; acceptance under the current architecture is pending |
-| Target additions | Specified in [CONTRACT.md](CONTRACT.md) Part B; not implemented |
+| Contract version 2 | The approved target in [CONTRACT.md](CONTRACT.md); not implemented |
+| Version 1 | Implemented here and superseded: it hardcodes approval routes, delays, retention and limits |
 | Release | None (`0.0.0`, no tag) |
+
+Version 2 takes approval, delays, expiry, retention, assurance and limits from user-defined policy and legal constraints.
 
 ## Install
 
@@ -18,7 +20,7 @@ A foundation layer, not a member of the Identity and Access Management (IAM) sui
 pnpm add "@nuxt-layers/configuration@github:nuxt-layers/configuration#master"
 ```
 
-Add the layer to `extends`, run its migrations as an operator, and call `composeConfiguration` from one server plugin. Required alongside it: PostgreSQL, Identity, Authentication, Authorisation and Error Normalisation; UI and Theme Manager only for the screens. [CONTRACT.md](CONTRACT.md) *Install and compose* has the full steps.
+Add the layer to `extends`, run its migrations as an operator, and call `composeConfiguration` from one server plugin. Version 2 needs PostgreSQL, Identity, Authentication, Authorisation, Policy, Legal Compliance and Error Normalisation; UI and Theme Manager only for the screens. [CONTRACT.md](CONTRACT.md) *Install and compose* has the steps and *Current implementation* says what the code does today.
 
 ## Owns
 

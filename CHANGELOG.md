@@ -6,8 +6,7 @@
 
 ### Documentation and declarations (2026-12-23)
 
-- Rewrote [CONTRACT.md](CONTRACT.md) as the complete consumer contract: the implemented contract version 1, with concrete types and behaviour, and the approved target additions, marked **not implemented**.
-- Added a compatibility rule: target behaviour is opt-in and version 1 stays for all of 1.x.
+- **Breaking:** rewrote [CONTRACT.md](CONTRACT.md) as contract version 2, **not implemented**. Policy and legal constraints control approval, delays, expiry, retention, assurance and limits; no value is fixed or defaulted. The implemented version 1 is superseded.
 - Corrected the recorded Error Normalisation commit and removed the claim that `app.config.ts` or `NUXT_PUBLIC_CONFIGURATION_*` supply deployment values.
 - Added agent and contribution instructions, resources, capability and toolchain declarations and shared repository configuration. `toolchain-baseline.json` became `toolchain.json`; versions are unchanged.
 - Expanded infrastructure requirements with supplied UTC time.

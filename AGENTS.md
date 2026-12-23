@@ -10,8 +10,8 @@ Configuration owns setting declarations, scope-bound values, change requests and
 
 ### Contract obligations
 
-- [CONTRACT.md](CONTRACT.md) is the single public contract. Part A is contract version 1: never remove or narrow an export, signature, endpoint, event, port, permission or built-in key, or lower a key's risk; `tests/contracts.test.ts` pins them. Additions are minor releases.
-- Part B is not implemented. Build it opt-in, so a version 1 composition behaves unchanged. Move text from Part B into the current contract only with evidence for it, and keep the status table accurate.
+- [CONTRACT.md](CONTRACT.md) is the single public contract, contract version 2, and is not implemented. The code still implements version 1 (*Current implementation*); `tests/contracts.test.ts` pins version 1 and changes with the version 2 implementation, in the same reviewed change.
+- Never hardcode or default a limit, delay, expiry, retention period, assurance level or approval route: they come from the policy and constraint ports. Invariants (authentication, authorisation, tenant isolation, validation, atomicity) are not configurable.
 - Keep [capability.json](capability.json), [infrastructure-requirements.json](infrastructure-requirements.json), [RESOURCES.md](RESOURCES.md), [CHANGELOG.md](CHANGELOG.md), [docs/contracts.md](docs/contracts.md) and [docs/roadmap.md](docs/roadmap.md) in step with code. Items under *Open reconciliation* need their owners.
 - Report a conflict with the conceptual design (entry *Configuration conceptual design*) and resolve it there, not locally.
 

@@ -43,7 +43,7 @@ External references, at the editions in the *Architecture resource register* bel
 
 | Source | Reviewed revision | Application |
 |---|---|---|
-| [Design transition refinement, proposed](https://github.com/nuxt-layers/architecture/blob/f560a9da8df7674a9c6a9514b1c64049744edb9c/docs/capabilities/configuration/capability-record.md) | `f560a9da8df7674a9c6a9514b1c64049744edb9c` | §2.6, under review; becomes normative when accepted |
+| [Design refinement, proposed](https://github.com/nuxt-layers/architecture/blob/ca1d15ce9881988c5a6bb323cdf470788a155bd6/docs/capabilities/configuration/capability-record.md) | `ca1d15ce9881988c5a6bb323cdf470788a155bd6` | §2.6 and contract version 2, under review; CONTRACT.md follows it and it becomes normative when accepted |
 | [Architecture resource register](https://github.com/nuxt-layers/architecture/blob/c557688acce978b5c5b74dfb3c8e9817e4cc8a79/RESOURCES.md) | `c557688acce978b5c5b74dfb3c8e9817e4cc8a79` | Links and editions of external references |
 | [Development Tools catalogue](https://github.com/nuxt-layers-test/development-tools/blob/7c6d160bf069d82a63b19903e1a210ab32dafced49ee3bd29082014108c8cd69/toolchain-catalogue.json) | `7c6d160bf069d82a63b19903e1a210ab32dafced49ee3bd29082014108c8cd69` | Newer than toolchain.json for Vue, Vue Router, Vite and Playwright; synchronisation is outstanding |
 | [Identity contract](https://github.com/nuxt-layers/identity/blob/7cfb0d0bc6ebb824575827798e5507f4a511db57/CONTRACT.md) | `7cfb0d0bc6ebb824575827798e5507f4a511db57` | Directory, governance and events |

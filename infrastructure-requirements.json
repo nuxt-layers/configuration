@@ -18,7 +18,7 @@
       "contract": "CONTRACT.md",
       "compatibility": "Infrastructure-owned UTC synchronisation supplied through the clock port; Configuration selects no time source.",
       "optional": false,
-      "failureBehavior": "A supplied clock that fails makes timed operations unavailable. The target governed mode holds activation, expiry and erasure without trusted time."
+      "failureBehavior": "A supplied clock that fails makes timed operations unavailable. Activation, expiry and erasure are held without trusted time."
     }
   ]
 }
