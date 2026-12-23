@@ -692,10 +692,58 @@ Additional server functions and routes, equivalent in permission, validation and
 | `listHistoryPage` | `GET /history/page` | history | scope, key, interval, cursor → entries |
 | `previewRollback`, `requestRollback`, `previewMigration`, `requestMigration` | `POST /changes/rollback[/preview]`, `POST /changes/migration[/preview]` | manage | revision or new definition, expected revision → preview or `ConfigurationChange` |
 | `exportConfigurationPage` | `POST /export` | export | scope, keys, history interval?, cursor → export page |
-| `previewImport`, `requestImport` | `POST /import[/preview]` | import and manage | document, target → differences or one change per ≤50 keys, each separate |
+| `previewImport`, `requestImport` | `POST /import[/preview]` | import and manage | document, target → differences, or one change of ≤50 keys |
 | `querySummary` | `GET /reports/summary` | reports | scope, interval, dimensions → qualified counts, never values |
 | `getStatus`, `recoverWork` | `GET /status`, `POST /operations/recover` | operations | safe health; exact job and request identifier → receipt |
 | `disposeScope` | server only | lifecycle | owner event or rights instruction, holds, request identifier → `{ disposed, held, remaining, complete }` |
+
+```ts
+type Page<T> = { items: readonly T[]; nextCursor?: string; observedAt: Instant }
+type Paging = { cursor?: string; limit?: number }                       // limit 1–100
+type Interval = { from: Instant; until: Instant }
+type Write = { requestId: string; justification: { reasonCode: string; reference?: string }; correlationId: string }
+type CatalogueEntry = ScopeView['declarations'][number]
+type Preview = { candidateDigest: string; current: Record<string, unknown>; proposed: Record<string, unknown>
+  problems: readonly { key: string; reason: string }[]; risk: ConfigurationRisk
+  requiredAssurance: 'aal1' | 'aal2' | 'critical'; procedure: ProcedureRequirement }
+type RollbackInput = { target: ConfigurationChangeTarget; key: string; historyChangeId: string; expectedRevision: string | null }
+type MigrationInput = { target: ConfigurationChangeTarget; key: string; value: unknown; expectedRevision: string }
+type ExportEntry = { key: string; owner: string; definitionVersion: number; operation: 'set' | 'clear'
+  value?: unknown; provenance: ConfigurationProvenance }
+type ExportPage = { format: 'configuration'; version: 2; installationId: string; observedRevision: string; observedAt: Instant
+  entries: readonly ExportEntry[]; history?: readonly HistoryEntry[]; nextCursor?: string; coverage: 'complete' | 'partial' }
+type ImportPreview = { changed: readonly string[]; unchanged: readonly string[]; redacted: readonly string[]
+  problems: readonly { key: string; reason: string }[] }
+type SummaryRow = { dimensions: Record<string, string>; measure: string; count: number }
+type Status = { ready: boolean; revision: string; unavailable: readonly string[]; pending: number; overdue: number
+  oldestOverdueSeconds?: number; lastMaintenanceAt?: Instant }
+type LifecycleReceipt = { requestId: string; disposed: number; held: number; remaining: number; complete: boolean }
+
+// Each rejects with ConfigurationFailure; `caller` is a verified subject.
+interface ConfigurationTargetOperations {
+  describeCatalogue(caller: ConfigurationSubject, i: Paging & { context: ScopeContext; key?: string; prefix?: string }): Promise<Page<CatalogueEntry>>
+  previewChange(caller: ConfigurationSubject, i: ConfigurationChangeRequest & { effectiveFrom?: Instant }): Promise<Preview>
+  listChanges(caller: ConfigurationSubject, i: Paging & { target: ConfigurationChangeTarget; status?: ConfigurationChange['status']
+    key?: string; risk?: ConfigurationRisk; interval?: Interval }): Promise<Page<ConfigurationChange>>
+  reconcileCommand(caller: ConfigurationSubject, i: { requestId: string }): Promise<ChangeReceipt>
+  listHistoryPage(caller: ConfigurationSubject, i: Paging & { target: ConfigurationChangeTarget; key?: string; interval?: Interval }): Promise<Page<HistoryEntry>>
+  previewRollback(caller: ConfigurationSubject, i: RollbackInput): Promise<Preview>
+  requestRollback(caller: ConfigurationSubject, i: RollbackInput & Write): Promise<ConfigurationChange>
+  previewMigration(caller: ConfigurationSubject, i: MigrationInput): Promise<Preview>
+  requestMigration(caller: ConfigurationSubject, i: MigrationInput & Write): Promise<ConfigurationChange>
+  exportConfigurationPage(caller: ConfigurationSubject, i: Paging & { scope: ConfigurationScopeReference; keys?: readonly string[]; history?: Interval }): Promise<ExportPage>
+  previewImport(caller: ConfigurationSubject, i: { document: ConfigurationDocument | ExportPage; target: ConfigurationChangeTarget }): Promise<ImportPreview>
+  requestImport(caller: ConfigurationSubject, i: Write & { document: ConfigurationDocument | ExportPage; target: ConfigurationChangeTarget }): Promise<ConfigurationChange>
+  querySummary(caller: ConfigurationSubject, i: Paging & { target: ConfigurationChangeTarget; interval: Interval
+    dimensions: readonly ('tenant' | 'scope' | 'namespace' | 'status' | 'risk' | 'reason')[] }): Promise<Page<SummaryRow>>
+  getStatus(caller: ConfigurationSubject): Promise<Status>
+  recoverWork(caller: ConfigurationSubject, i: { jobId: string; requestId: string }): Promise<ChangeReceipt>
+  disposeScope(i: { scope: ConfigurationScopeReference; instructionRef: string; holds: readonly string[]; requestId: string }): Promise<LifecycleReceipt>
+}
+function getConfigurationOperations(): ConfigurationTargetOperations
+```
+
+`requiredAssurance: 'critical'` means phishing-resistant `aal2` within 15 minutes. HTTP takes the same fields as the query or JSON body without `caller`, and `correlationId` from the header. `requestImport` with more than 50 changed keys is `validation-failed`: submit one request per group of at most 50.
 
 The export page is `{ format: 'configuration', version: 2, installationId, observedRevision, observedAt, entries: { key, owner, definitionVersion, operation: 'set' | 'clear', value?, provenance }[], history?, nextCursor?, coverage }` of at most 1 MiB. Import accepts this and the version 1 document; it treats every entry as a proposal, rejects unknown fields and locked keys, and transfers no access, approval or source identity.
 
