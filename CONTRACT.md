@@ -874,3 +874,19 @@ These need their owners; do not settle them locally.
 - Group values are never served anonymously, and `members` group values need membership of that group, not an ancestor.
 - Service identities never request or approve.
 - Account settings must not describe the person: names, contact details, locale, time zone and theme are Profile's.
+
+
+### Qualified Message Queue policy snapshot (target v2)
+
+Existing `defineConfigurationSetting` and `resolveScopeEffective(caller,{context,keys,atomicRequired:true})` remain unchanged. The MQ owner registers its twelve integer definitions, server visibility, version 1, exact bounds and cross-key base/max retry constraint: max-claim-bytes, max-fanout, max-active-deliveries, max-custody, max-attempts, max-replays, retry-base-seconds, retry-max-seconds, retention-days, worker-concurrency, metadata-retention-days, backup-retention-days (all prefixed message-queue.). worker-concurrency and backup-retention-days allow platform scope only; remaining keys platform/tenant. No group/account/resource override. A tenant snapshot includes the inherited platform-only keys; no tenant substitute or partial fallback. Installation uses platform scope within the verified installation, never a fabricated tenant.
+
+```ts
+type QualifiedScopeSnapshot = ScopeEffectiveAnswer & { installationId:string; validUntil:Instant;
+  evidenceRef:string }
+function resolveQualifiedScopeSnapshot(caller: ConfigurationSubject, input:{
+  context:Extract<ScopeContext,{kind:'platform'|'tenant'}>;
+  keys:readonly string[]; atomicRequired:true
+}):Promise<QualifiedScopeSnapshot>
+```
+
+This additive target refinement of effective-settings uses one atomic revision, current active scope and independently verified caller. Exact unique requested keys must all have status effective, source revision, definitionVersion and qualified value; unknown, absent, stale, conflicting or unconfigured required entry makes completeness unavailable. EvidenceRef binds exact installation, scope, requested keys, snapshot revision and observation; validUntil is the earliest current source/authority validity, next known transition, or configured bounded validity (never later than 30 seconds after observation). Re-read to confirm matching complete revision immediately before application and do not extend a stale answer. Definitions remain owner-owned; Configuration does not enforce MQ business retry or retention conditions beyond registered constraints, never reads MQ tables or waits for MQ. The old v1 map and existing v2 qualified reads are not changed.
