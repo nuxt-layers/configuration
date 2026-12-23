@@ -891,3 +891,8 @@ These need their owners; do not settle them locally.
 - Group values are never served anonymously, and `members` group values need membership of that group, not an ancestor.
 - Service identities never request or approve.
 - Account settings must not describe the person: names, contact details, locale, time zone and theme are Profile's.
+
+
+## Scheduler scoped settings target binding
+
+Scheduler declares its exact `scheduler.*` version-1 definitions, scope/locks/defaults and cross-field validation from its owning contract; Configuration owns admission, effective precedence, change and revision. Reuse `resolveQualifiedScopeSnapshot(caller,{context,keys,atomicRequired:true})` from the existing qualified scope contract: installation maps to platform, tenant maps to the exact tenant. No resource-context or group/account override, fabricated tenant, fallback to partial values, mixed revisions or direct settings writes. Include all required inherited keys and source provenance. Recheck qualified completeness and expiry immediately before application. Use the published platform/tenant change-request operations with original operation key, expected effective revision, explicit set/clear and applicable procedure; only applied plus matching current complete snapshot can activate. Pending/accepted/unknown remain pending/unknown; reconcile by original ID. No implicit settings change by Scheduler, no provider cutover through an ordinary update. No reverse dependency; Configuration may receive Scheduler maintenance invocation independently. Immutable deployment mode remains separate. Target contract compatibility is version 2; no release or implementation acceptance asserted.
