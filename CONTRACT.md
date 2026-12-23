@@ -869,3 +869,42 @@ These need their owners; do not settle them locally.
 - Group values are never served anonymously, and `members` group values need membership of that group, not an ancestor.
 - Service identities never request or approve.
 - Account settings must not describe the person: names, contact details, locale, time zone and theme are Profile's.
+
+## Proposed target contract extension — Booking reconciliation
+
+| Status | Value |
+|---|---|
+| Target compatibility | Next compatible target, subject to owner acceptance; current documented interfaces unchanged |
+| Implementation and verification | Extension not established as implemented, released or accepted |
+
+The approved [Configuration design](https://github.com/nuxt-layers/architecture/blob/de36c73ea30f89d5e925d991cdfc10e8079408be/docs/capabilities/configuration/capability-record.md) CFG-06 adds resource contexts to the existing platform/tenant/group/account contract. These are proposed owner-side server operations, not current exports. Use the existing trusted caller and setting declaration conventions; a target scope is never authority.
+
+```ts
+type Instant = string
+type ResourceContext = { tenantId: string; ownerGroupId: string; owner: string; type: string; id: string }
+type ContextProof = { context: ResourceContext; revision: string; observedAt: Instant; validUntil: Instant; active: boolean }
+type ResourceRegistration = {
+  owner: string; type: string; keys: readonly string[]
+  fallback: 'group' | 'tenant' | 'none'; contractVersion: string
+  qualify(context: ResourceContext): Promise<ContextProof | null>
+  validate(context: ResourceContext, candidate: Readonly<Record<string, unknown>>): Promise<{ valid: boolean; reason?: string }>
+}
+type EffectiveEntry = { key: string; status: 'effective'|'absent'|'unconfigured'|'unavailable';
+  value?: unknown; source?: { kind: string; reference?: string; revision: string };
+  definitionVersion?: number; validFrom?: Instant; validUntil?: Instant }
+type EffectiveAnswer = { context: ResourceContext; observedAt: Instant; revision: string;
+  completeness: 'complete'|'partial'|'unavailable'; entries: readonly EffectiveEntry[] }
+type ResourceChange = { context: ResourceContext; requestId: string; expectedRevision: string;
+  changes: readonly { key: string; operation: 'set'|'clear'; value?: unknown }[];
+  effectiveFrom?: Instant; purpose: string; procedureRef?: string }
+type ChangeReceipt = { requestId: string; status: 'accepted'|'pending'|'applied'|'rejected'|'cancelled'|'expired'|'conflicted'|'unknown';
+  revision?: string; reason?: string }
+interface ResourceSettings<C> {
+  registerResourceContext(registration: ResourceRegistration): Promise<{ registered: boolean; revision?: string }>
+  resolveEffective(caller: C, input: { context: ResourceContext; keys: readonly string[]; atomicRequired: boolean }): Promise<EffectiveAnswer>
+  requestChange(caller: C, change: ResourceChange): Promise<ChangeReceipt>
+  reconcileCommand(caller: C, input: { context: ResourceContext; requestId: string }): Promise<ChangeReceipt>
+}
+```
+
+Registration is trusted startup, one owner/type, allowed keys only, immutable compatible definition/version; reject duplicate incompatible declarations. Qualification requires current owner-provided existence, scope, lifecycle and revision evidence via independent read-only callback; never await the originating change. Configuration owns values, revisions, history and atomic application, while the domain owner validates business constraints. Resolve exactly selected resource, then only its declared eligible group/tenant/installation/deployment/default fallback according to existing locked and precedence rules; no implicit account fallback or fabricated group. Invalid selected value, stale owner proof, denied access or unqualified applicable constraint cannot fall through. Atomic reads are unavailable unless all requested required keys (and qualified absence for optional keys) are from one coherent revision; report per-key provenance, effective interval and qualification. Never return a staged candidate as effective. Change checks expected snapshot revision, same request identity/content, current permissions, owner validation and required procedure both at admission and activation; immutable history, scheduled work, atomic application. Same ID/content returns current authorised receipt, changed content conflicts; timeout after possible effect is unknown, reconcile same ID. Booking registers offering/pool types and its own declared keys, maps full snapshot into RuleView, refuses affected commitment if unavailable. No new direct SQL or public browser trust boundary. Verify incompatible registrations, scope isolation, override/clear, fallback, atomic reads, stale proof, concurrent changes, pending versus applied and replay under current authority.
