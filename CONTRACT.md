@@ -112,7 +112,7 @@ interface ConfigurationComposition {
   policy: ConfigurationPolicyPort                          // required in durable mode
   constraints: ConfigurationConstraintPort                 // required in durable mode
   workflow?: ConfigurationWorkflowPort                     // needed where policy requires a procedure
-  siteBinding?: { tenantForHost(host: string): Promise<{ tenantId: string | null; installationPublic: boolean } | 'refused'> }  // needed to serve a tenant over HTTP
+  siteBinding?: { tenantForHost(host: string): Promise<{ tenantId: string | null; installationPublic: boolean } | 'refused'> }  // needed to serve a tenant over HTTP; Site Hosting's configurationSiteBinding adapter satisfies it
   evidence?: ConfigurationEvidencePort                     // needed where independent accountability applies
   tenants?: ConfigurationTenants
   catalogue?: readonly ConfigurationSettingDeclaration[]   // the host's own declarations

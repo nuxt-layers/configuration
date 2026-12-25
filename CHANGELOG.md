@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### Site Hosting declaration (2026-12-25)
+
+- `capability.json` requires Site Hosting compatibility 1, now that its target contract is published. Its `configurationSiteBinding` adapter satisfies `siteBinding`. No source code, export or behaviour changed.
+
 ### Documentation and declarations (2026-12-23)
 
 - **Breaking:** rewrote [CONTRACT.md](CONTRACT.md) as contract version 2, **not implemented**. Policy and legal constraints control approval, delays, expiry, retention, assurance and limits; no value is fixed or defaulted. The implemented version 1 is superseded.
