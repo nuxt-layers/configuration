@@ -1,0 +1,427 @@
+{
+  "schemaVersion": 1,
+  "profile": "conceptual",
+  "id": "configuration",
+  "name": "Configuration",
+  "description": "Owns schema-validated scoped settings, approved changes, effective resolution and provenance without taking over business rules.",
+  "kind": "capability",
+  "subtype": "service",
+  "classification": "foundation",
+  "ownership": "configuration",
+  "designRecord": "docs/capabilities/configuration/capability-record.md",
+  "provides": [
+    {
+      "id": "setting-declaration",
+      "type": "service",
+      "description": "setting declaration within the stated ownership boundary."
+    },
+    {
+      "id": "effective-settings",
+      "type": "service",
+      "description": "effective settings within the stated ownership boundary."
+    },
+    {
+      "id": "setting-change",
+      "type": "service",
+      "description": "setting change within the stated ownership boundary."
+    },
+    {
+      "id": "approval-history",
+      "type": "service",
+      "description": "approval history within the stated ownership boundary."
+    },
+    {
+      "id": "configuration-revision",
+      "type": "service",
+      "description": "configuration revision within the stated ownership boundary."
+    },
+    {
+      "id": "configuration-presentation",
+      "type": "presentation",
+      "description": "Optional administration, public metadata and embedding surfaces."
+    },
+    {
+      "id": "configuration-events",
+      "type": "event",
+      "description": "Committed configuration and lifecycle facts with durable outbox."
+    },
+    {
+      "id": "configuration-reporting",
+      "type": "query",
+      "description": "Authorised source interrogation and reporting measures."
+    },
+    {
+      "id": "help-resources",
+      "type": "data",
+      "description": "Source-owned versioned contextual and developer guidance."
+    },
+    {
+      "id": "internationalisation-resources",
+      "type": "data",
+      "description": "Source-owned interface and message catalogues."
+    },
+    {
+      "id": "configuration-http",
+      "type": "http-api",
+      "description": "Authority-equivalent public and administrative HTTP operations."
+    },
+    {
+      "id": "configuration-errors",
+      "type": "errors",
+      "description": "Source-owned stable error and reason definitions."
+    },
+    {
+      "id": "configuration-lifecycle",
+      "type": "service",
+      "description": "Scoped disposal, recovery, maintenance and evidence reconciliation."
+    },
+    {
+      "id": "configuration-resource-context",
+      "type": "configuration",
+      "description": "Domain-controlled resource-specific declarations and settings."
+    }
+  ],
+  "requires": [
+    {
+      "id": "error-normalisation",
+      "interface": "normalise-error",
+      "optional": false,
+      "scope": "All modes",
+      "rationale": "Normalise source-defined safe errors and preserve outcome certainty."
+    },
+    {
+      "id": "identity",
+      "interface": "directory-query",
+      "optional": false,
+      "scope": "Protected and scoped operations",
+      "rationale": "Authoritative context and group lineage."
+    },
+    {
+      "id": "identity",
+      "interface": "standing-query",
+      "optional": false,
+      "scope": "Protected and scoped operations",
+      "rationale": "Current standing and tenant/resource authority."
+    },
+    {
+      "id": "identity",
+      "interface": "governance-facts",
+      "optional": false,
+      "scope": "Protected and scoped operations",
+      "rationale": "Authoritative governing group and delegation context, not procedural approval routing."
+    },
+    {
+      "id": "authentication",
+      "interface": "authentication-assertion",
+      "optional": false,
+      "scope": "Protected operations",
+      "rationale": "Verified caller and assurance."
+    },
+    {
+      "id": "authorisation",
+      "interface": "access-decision",
+      "optional": false,
+      "scope": "Protected operations",
+      "rationale": "Current scoped permission decision independent of Configuration."
+    },
+    {
+      "id": "clock",
+      "interface": "current-time",
+      "optional": false,
+      "scope": "Durable and timed operations",
+      "rationale": "Qualified UTC time independent of Configuration."
+    },
+    {
+      "id": "clock",
+      "interface": "temporal-validation",
+      "optional": false,
+      "scope": "Durable and timed operations",
+      "rationale": "Validate effective instants."
+    },
+    {
+      "id": "random-signature",
+      "interface": "generate-uuid",
+      "optional": false,
+      "scope": "Owned identifier generation",
+      "rationale": "Generate stable identifiers."
+    },
+    {
+      "id": "cryptographic",
+      "interface": "content-digests",
+      "optional": false,
+      "scope": "Durable changes",
+      "rationale": "Canonical commitment integrity."
+    },
+    {
+      "id": "audit",
+      "interface": "evidence-intake",
+      "optional": false,
+      "scope": "Applicable independent accountability",
+      "rationale": "Independent evidence admission and custody; no reverse configuration dependency for this binding."
+    },
+    {
+      "id": "workflow",
+      "interface": "approval-outcome",
+      "optional": true,
+      "scope": "Policy-mandated procedure",
+      "rationale": "Verify bound procedural completion.",
+      "absenceMode": "Hold affected request; no fabricated approval."
+    },
+    {
+      "id": "workflow",
+      "interface": "approval-decision",
+      "optional": true,
+      "scope": "Policy-mandated procedure",
+      "rationale": "Forward permitted procedural decisions.",
+      "absenceMode": "No decision accepted; preserve pending request."
+    },
+    {
+      "id": "policy",
+      "interface": "policy-evaluation",
+      "optional": false,
+      "scope": "Durable and timed operations",
+      "rationale": "User-defined control of procedure, assurance, retention, expiry and limits."
+    },
+    {
+      "id": "legal-compliance",
+      "interface": "qualified-constraint",
+      "optional": false,
+      "scope": "Durable and timed operations",
+      "rationale": "Legal constraints bind policy for changes, disclosure, retention and holds."
+    },
+    {
+      "id": "privacy",
+      "interface": "disclosure-constraint",
+      "optional": true,
+      "scope": "Applicable disclosure restrictions",
+      "rationale": "Qualified purpose and visibility restriction.",
+      "absenceMode": "Refuse affected disclosure when required."
+    },
+    {
+      "id": "privacy",
+      "interface": "retention-coordination",
+      "optional": true,
+      "scope": "Applicable rights and retention",
+      "rationale": "Qualified holds, restriction and disposal authority.",
+      "absenceMode": "Hold affected disposal; no invented rights decision."
+    },
+    {
+      "id": "scheduler",
+      "interface": "schedule-registration",
+      "optional": true,
+      "scope": "Selected unattended execution provider",
+      "rationale": "Register maintenance and due execution.",
+      "absenceMode": "Require equivalent reliable host lifecycle trigger; due work otherwise pending."
+    },
+    {
+      "id": "scheduler",
+      "interface": "occurrence-dispatch",
+      "optional": true,
+      "scope": "Selected unattended execution provider",
+      "rationale": "Invoke bounded due work.",
+      "absenceMode": "Retain pending work; reconcile missed execution."
+    },
+    {
+      "id": "logging",
+      "interface": "diagnostic-intake",
+      "optional": true,
+      "scope": "Selected diagnostics sink",
+      "rationale": "Sanitised diagnostics.",
+      "absenceMode": "Expose dropped diagnostics without changing source outcome."
+    },
+    {
+      "id": "observability",
+      "interface": "signal-intake",
+      "optional": true,
+      "scope": "Selected telemetry sink",
+      "rationale": "Qualified metrics and health.",
+      "absenceMode": "Local safe status remains available."
+    },
+    {
+      "id": "theme-manager",
+      "interface": "effective-theme",
+      "optional": true,
+      "scope": "Enabled presentation and declared theme references",
+      "rationale": "Semantic theme and source validation.",
+      "absenceMode": "Do not mount affected UI or activate unvalidated theme reference."
+    },
+    {
+      "id": "ui",
+      "interface": "component-library",
+      "optional": true,
+      "scope": "Enabled presentation",
+      "rationale": "Shared adaptive presentation controls.",
+      "absenceMode": "Headless mode remains available."
+    },
+    {
+      "id": "integrations",
+      "interface": "connection-management",
+      "optional": true,
+      "scope": "Declared external provider reference requiring validation",
+      "rationale": "Validate admissible provider reference.",
+      "absenceMode": "Refuse affected setting if mandatory validation unavailable."
+    },
+    {
+      "id": "site-hosting",
+      "interface": "site-binding",
+      "optional": true,
+      "scope": "Verified hostname context and requested site-hostname setting",
+      "rationale": "Qualified verified binding distinct from requested setting.",
+      "absenceMode": "Refuse affected hostname-based projection or unvalidated selection; no fallback to arbitrary tenant."
+    },
+    {
+      "id": "caching",
+      "interface": "cache-read",
+      "optional": true,
+      "scope": "Selected projection acceleration",
+      "rationale": "Revision-fenced authorised cache read.",
+      "absenceMode": "Read directly from authoritative store."
+    },
+    {
+      "id": "caching",
+      "interface": "cache-write",
+      "optional": true,
+      "scope": "Selected projection acceleration",
+      "rationale": "Write revision-fenced projection.",
+      "absenceMode": "Read directly from authoritative store."
+    }
+  ],
+  "relationships": [
+    {
+      "target": "identity",
+      "type": "information-exchange",
+      "rationale": "Cooperate through source-owned public boundaries; see canonical record."
+    },
+    {
+      "target": "profile",
+      "type": "information-exchange",
+      "rationale": "Cooperate through source-owned public boundaries; see canonical record."
+    },
+    {
+      "target": "authorisation",
+      "type": "information-exchange",
+      "rationale": "Cooperate through source-owned public boundaries; see canonical record."
+    },
+    {
+      "target": "workflow",
+      "type": "information-exchange",
+      "rationale": "Cooperate through source-owned public boundaries; see canonical record."
+    },
+    {
+      "target": "clock",
+      "type": "information-exchange",
+      "rationale": "Cooperate through source-owned public boundaries; see canonical record."
+    },
+    {
+      "target": "audit",
+      "type": "information-exchange",
+      "rationale": "Cooperate through source-owned public boundaries; see canonical record."
+    },
+    {
+      "target": "message-queue",
+      "type": "information-exchange",
+      "rationale": "Cooperate through source-owned public boundaries; see canonical record."
+    },
+    {
+      "target": "authentication",
+      "type": "information-exchange",
+      "rationale": "Verified caller and assurance; independent bootstrap."
+    },
+    {
+      "target": "legal-compliance",
+      "type": "information-exchange",
+      "rationale": "Qualified constraints and holds without transferring legal authority."
+    },
+    {
+      "target": "privacy",
+      "type": "information-exchange",
+      "rationale": "Scope-specific disclosure and retention coordination."
+    },
+    {
+      "target": "scheduler",
+      "type": "information-exchange",
+      "rationale": "Bounded due execution and maintenance."
+    },
+    {
+      "target": "logging",
+      "type": "information-exchange",
+      "rationale": "Sanitised diagnostic contribution."
+    },
+    {
+      "target": "observability",
+      "type": "information-exchange",
+      "rationale": "Safe qualified health and metrics."
+    },
+    {
+      "target": "site-hosting",
+      "type": "information-exchange",
+      "rationale": "Requested settings distinct from authoritative verified bindings."
+    },
+    {
+      "target": "integrations",
+      "type": "information-exchange",
+      "rationale": "Declared provider selection, not applied connection."
+    },
+    {
+      "target": "reporting",
+      "type": "information-exchange",
+      "rationale": "Authorised source reporting contribution."
+    },
+    {
+      "target": "search",
+      "type": "information-exchange",
+      "rationale": "Restricted source discovery projection."
+    },
+    {
+      "target": "notifications",
+      "type": "information-exchange",
+      "rationale": "Source facts support separately authorised notifications."
+    },
+    {
+      "target": "theme-manager",
+      "type": "information-exchange",
+      "rationale": "Validated site/tenant theme reference; effective theme remains Theme Manager-owned."
+    },
+    {
+      "target": "caching",
+      "type": "information-exchange",
+      "rationale": "Optional revision-fenced projection acceleration."
+    },
+    {
+      "target": "message-queue",
+      "type": "event-publication",
+      "interface": "configuration-events",
+      "rationale": "Host-selected relay of committed source outbox, not a dependency for Configuration commits or initialisation."
+    },
+    {
+      "target": "policy",
+      "type": "information-exchange",
+      "rationale": "Versioned policy definition contribution and evaluation."
+    }
+  ],
+  "governingDecisions": [
+    "ADR-0001",
+    "ADR-0002",
+    "ADR-0006",
+    "ADR-0008",
+    "ADR-0009",
+    "ADR-0010",
+    "ADR-0011",
+    "ADR-0012",
+    "ADR-0016",
+    "ADR-0017",
+    "ADR-0018",
+    "ADR-0019",
+    "ADR-0022"
+  ],
+  "unresolvedRelationships": [],
+  "implementation": [
+    "typescript",
+    "nuxt-layer"
+  ],
+  "deployment": [
+    "in-process",
+    "worker"
+  ],
+  "presentation": "optional"
+}
